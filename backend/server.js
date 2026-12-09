@@ -8,6 +8,7 @@
 const path = require('path');
 require('dotenv').config({ path: [path.join(__dirname, '.env.local'), path.join(__dirname, '.env')] });
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const { connectDatabase, disconnectDatabase } = require('./config/database');
 const { apiLimiter } = require('./middleware/rateLimiters');
@@ -18,12 +19,14 @@ const port = Number(process.env.PORT) || 3001;
 const clientOrigins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((value) => value.trim());
 
 app.disable('x-powered-by');
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    ...(process.env.NODE_ENV === 'production' && { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }),
   });
   next();
 });
@@ -33,11 +36,18 @@ app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { fallthrough: false, maxAge: '1d' }));
 app.use('/api', apiLimiter);
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'travai-api', version: '2.0.0' }));
+app.get('/api/health', (req, res) => {
+  const database = mongoose.connection.readyState === 1 ? 'available' : 'unavailable';
+  res.status(database === 'available' ? 200 : 503).json({ status: database === 'available' ? 'ok' : 'degraded', service: 'travai-api', version: '2.1.0', database });
+});
 app.use('/api/auth', require('./routes/authRoutes'));
+app.get('/api/experience', async (req, res) => {
+  res.json(await require('./models/ExperienceSettings').getSettings());
+});
 app.use('/api/places', require('./routes/placeRoutes'));
 app.use('/api/states', require('./routes/stateRoutes'));
 app.use('/api/blogs', require('./routes/blogRoutes'));
+app.use('/api/search', require('./routes/searchRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/trips', require('./routes/tripRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
@@ -61,7 +71,7 @@ async function shutdown(signal) {
 
 if (require.main === module) {
   startServer().catch((error) => {
-    console.error('TravAI API failed to start:', error.message);
+    console.error('TravAI API failed to start:', error.name, error.code || '');
     process.exit(1);
   });
   process.on('SIGINT', () => shutdown('SIGINT'));

@@ -9,12 +9,12 @@ import { Link, useNavigate } from 'react-router';
 import Button from '../components/ui/Button';
 import GlassPanel from '../components/ui/GlassPanel';
 import DestinationCard from '../components/destinations/DestinationCard';
-import { destinations, states } from '../data/destinations';
+import ContentImage from '../components/ui/ContentImage';
 import { useAuth } from '../context/AuthContext';
 import { destinationService } from '../services/destinationService';
-import { LoadingSkeleton } from '../components/ui/StatusState';
+import { EmptyState, ErrorState, LoadingSkeleton } from '../components/ui/StatusState';
 
-const interests = [[Mountain, 'Mountains'], [Palmtree, 'Beaches'], [Compass, 'Adventure'], [PawPrint, 'Wildlife'], [Landmark, 'Heritage'], [Leaf, 'Nature']];
+const interestIcons = { mountains: Mountain, beaches: Palmtree, adventure: Compass, wildlife: PawPrint, heritage: Landmark, nature: Leaf };
 
 export default function Home() {
   const navigate = useNavigate();
@@ -22,18 +22,34 @@ export default function Home() {
   const [search, setSearch] = useState({ startingLocation: '', destination: '', days: '5', budget: '30000', travellers: '2' });
   const [featured, setFeatured] = useState([]);
   const [loadingDestinations, setLoadingDestinations] = useState(true);
-  const [catalogueOffline, setCatalogueOffline] = useState(false);
+  const [catalogueError, setCatalogueError] = useState('');
+  const [states, setStates] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [statesError, setStatesError] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     destinationService.list({ showOnHomepage: true, limit: 8 }, controller.signal)
-      .then((payload) => setFeatured(payload.items || payload))
-      .catch((error) => {
-        if (error.name !== 'AbortError') { setFeatured(destinations.slice(0, 4)); setCatalogueOffline(true); }
-      })
-      .finally(() => setLoadingDestinations(false));
+      .then((payload) => { if (!controller.signal.aborted) setFeatured(payload.items); })
+      .catch((error) => { if (!controller.signal.aborted) setCatalogueError(error.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingDestinations(false); });
+    destinationService.states(controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setStates(data); })
+      .catch((error) => { if (!controller.signal.aborted) setStatesError(error.message); });
+    destinationService.filters(controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setCategories(data.categories); })
+      .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [retry]);
+
+  function reloadContent() {
+    setLoadingDestinations(true);
+    setCatalogueError('');
+    setStates(null);
+    setStatesError('');
+    setRetry((value) => value + 1);
+  }
 
   function submit(event) { event.preventDefault(); navigate('/planner', { state: { initial: search } }); }
   function favourite(destination) {
@@ -43,7 +59,7 @@ export default function Home() {
 
   return <div className="home-page">
     <section className="hero" aria-labelledby="hero-title">
-      <img src="https://images.pexels.com/photos/8282510/pexels-photo-8282510.jpeg" alt="Taj Mahal reflected in water at sunrise" />
+      <img src="https://images.pexels.com/photos/8282510/pexels-photo-8282510.jpeg" alt="Palm-lined tropical backwaters in India" fetchPriority="high" />
       <div className="hero__overlay" />
       {/* <div className="hero__content"><p className="eyebrow">Explore India · Your way</p><h1 id="hero-title">Your next adventure starts here.</h1><p>Discover extraordinary destinations and create a personalized travel plan with artificial intelligence.</p><div className="hero__actions"><Button to="/planner" variant="hero">Plan my trip</Button><Button to="/explore" variant="hero-secondary">Explore destinations</Button></div></div>
       <span className="hero__watermark" aria-hidden="true">TRAVAI</span> */}
@@ -134,6 +150,10 @@ export default function Home() {
       
     </section>
 
+    <div className="home-spotlight"><button className="spotlight-trigger" type="button" data-tour="global-search" aria-haspopup="dialog"
+      onClick={(event) => window.dispatchEvent(new CustomEvent('travai:search', { detail: event.currentTarget }))}>
+      <Search aria-hidden="true" /><span>Where would you like to go?</span><kbd>Ctrl / ⌘ K</kbd>
+    </button></div>
     <GlassPanel as="form" className="quick-search" onSubmit={submit} aria-label="Quick trip planner">
       <label><span>Starting from</span><input value={search.startingLocation} onChange={(e) => setSearch({ ...search, startingLocation: e.target.value })} placeholder="e.g. Delhi" required /></label>
       <label><span>Where to?</span><input value={search.destination} onChange={(e) => setSearch({ ...search, destination: e.target.value })} placeholder="Destination or environment" /></label>
@@ -142,9 +162,30 @@ export default function Home() {
       <Button type="submit"><Search size={18} /> Find my trip</Button>
     </GlassPanel>
 
-    <section className="section"><div className="section-heading"><div><p className="eyebrow">Travel by feeling</p><h2>Find your kind of escape</h2></div></div><div className="interest-row">{interests.map(([Icon, label]) => <Link className="interest-chip" to={`/explore?category=${label}`} key={label}><Icon /> {label}</Link>)}</div></section>
-    <section className="section"><div className="section-heading"><div><p className="eyebrow">Curated starting points</p><h2>Destinations to discover</h2></div><Link to="/explore">View all destinations</Link></div>{catalogueOffline && <div className="notice" role="status">The API is unavailable, so a small bundled catalogue is shown.</div>}{loadingDestinations ? <LoadingSkeleton count={4} /> : <div className="card-grid card-grid--four">{featured.slice(0, 8).map((item) => <DestinationCard key={item._id || item.slug} destination={item} onFavourite={favourite} />)}</div>}</section>
-    <section className="section"><div className="section-heading"><div><p className="eyebrow">Across the country</p><h2>Explore India by state</h2></div></div><div className="state-grid">{states.map((state) => <Link to={`/explore?state=${encodeURIComponent(state)}`} key={state}>{state}</Link>)}</div></section>
+    {categories.length > 0 && <section className="section">
+      <div className="section-heading"><h2>Find your kind of escape</h2></div>
+      <div className="interest-row">{categories.slice(0, 8).map((label) => {
+        const key = label.toLowerCase();
+        const Icon = Object.hasOwn(interestIcons, key) ? interestIcons[key] : Compass;
+        return <Link className="interest-chip" to={`/explore?category=${encodeURIComponent(label)}`} key={label}><Icon /> {label}</Link>;
+      })}</div>
+    </section>}
+    <section className="section">
+      <div className="section-heading"><h2>Destinations to discover</h2><Link to="/explore">View all destinations</Link></div>
+      {loadingDestinations ? <LoadingSkeleton count={4} /> : catalogueError ?
+        <ErrorState message={catalogueError} onRetry={reloadContent} /> : featured.length ?
+        <div className="card-grid card-grid--four">{featured.map((item) => <DestinationCard key={item._id} destination={item} onFavourite={favourite} />)}</div> :
+        <EmptyState title="No featured destinations yet" message="Browse all published destinations in Explore." />}
+    </section>
+    <section className="section">
+      <div className="section-heading"><h2>Explore India by state</h2></div>
+      {statesError ? <ErrorState message={statesError} onRetry={reloadContent} /> : !states ?
+        <LoadingSkeleton count={3} label="Loading states" /> : states.length ?
+        <div className="state-grid">{states.map((state) => <Link className="state-tile" to={`/explore?state=${encodeURIComponent(state.name)}`} key={state._id}>
+          <div className="state-photo"><ContentImage src={state.img} alt="" /></div>
+          <div className="state-caption"><strong>{state.name}</strong>{state.tagline && <small>{state.tagline}</small>}</div>
+        </Link>)}</div> : <EmptyState title="No states published yet" message="Browse destinations in Explore." />}
+    </section>
     <section className="section"><div className="section-heading"><div><p className="eyebrow">A clearer way to plan</p><h2>Travel planning, simplified</h2></div></div><div className="steps-grid">{[['01', 'Choose your preferences', 'Tell TravAI where you are starting, your budget and what kind of trip feels right.'], ['02', 'Generate recommendations', 'The backend sends validated preferences to Gemini and checks its structured response.'], ['03', 'Review your journey', 'Explore a day-wise plan, verify estimates, then save it when you are ready.']].map(([number, title, copy]) => <GlassPanel key={number} className="step-card"><span>{number}</span><h3>{title}</h3><p>{copy}</p></GlassPanel>)}</div></section>
   </div>;
 }

@@ -1,30 +1,26 @@
 # Database
 
-## Collections
+MongoDB Atlas is the production source of truth. The API refuses to start without `MONGODB_URI`; it does not fall back to a local database, auto-seed, drop collections, or auto-create indexes in production.
 
-| Model | Important fields | Indexes/relationships |
+| Model | Important fields | Relationships/indexes |
 |---|---|---|
-| User | name, normalized unique email, hidden bcrypt password, admin flag, preferences, settings | Unique email; referenced by Trip/Favourite |
-| Place | name, slug, state, images, categories, budget tier, attractions, transport, status | Unique slug; only Published records reach public V2 routes |
-| Trip | user, title, preferences snapshot, normalized plan | user + updatedAt; user references User |
-| Favourite | user, place | Unique user + place compound index |
-| State | name, slug, description, image, status | Unique name and slug |
-| Blog | title, slug, place, Markdown content, status | Unique slug; optional Place reference |
-| AIChatHistory | user, city, messages | Legacy unique user + city history |
+| User | normalized unique email, hidden bcrypt password, `role`, `accountStatus`, preferences/settings | Referenced by Trip/Favourite; role/status and created date indexed |
+| Place | name/slug, city/state, categories/tags, media, attractions, transport, status | Unique slug; public compound/search indexes; referenced by Blog/Favourite |
+| Blog | title/slug, place, author, tags/category, Markdown content, status | Unique slug; publication/date and text-search indexes |
+| Trip | user, preferences snapshot, normalized AI plan | user + updatedAt |
+| Favourite | user, place | unique user + place |
+| State | name/slug, editorial fields, status | unique name and slug |
+| AIChatHistory | user, city, messages | legacy collection, not used by the V2 planner |
 
-## Example fictional Trip
+## Schema changes in this release
 
-```json
-{
-  "user": "64f000000000000000000001",
-  "title": "Jaipur · 3 days",
-  "preferences": { "startingLocation": "Delhi", "destination": "Jaipur", "days": 3, "travellers": 2, "budget": 25000 },
-  "plan": { "summary": "A heritage-focused plan", "itinerary": [{ "day": 1, "title": "Arrival" }] }
-}
-```
+- `User.role`: `user` (default) or `admin`.
+- `User.accountStatus`: `active` (default) or `suspended`.
+- Administrator access uses `role`. Existing legacy Boolean values are ignored.
+- Added query-supporting indexes to User, Place, and Blog schemas. Because production uses `autoIndex: false`, review and create these indexes through Atlas before high traffic. Index creation is additive; do not use `syncIndexes()` blindly because it may remove unrelated indexes.
 
-`Trip.preferences` and `Trip.plan` are snapshots because an AI plan has a flexible but server-normalized shape. Before saving, the same validators used for generation run again. CRUD is owner-scoped in `tripController.js`.
+Existing accounts without the new fields behave as normal active users. Assign approved legacy administrators `{ role: "admin", accountStatus: "active" }` through Atlas.
 
-## Data flow
+The `experiencesettings` collection stores one `public-experience` document. Defaults apply when the document has yet to be created. Only the public feature toggles and announcement introduction are returned by the public settings endpoint.
 
-Mongoose validates writes, MongoDB stores documents, controllers convert them into JSON, frontend services return that JSON and React renders it. Password hashes are selected only during login and never returned.
+`Trip.preferences` and `Trip.plan` are snapshots because AI output has a flexible but server-normalized shape. All personal-resource queries also include the authenticated user ID.

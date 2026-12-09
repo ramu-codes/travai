@@ -16,6 +16,7 @@ const PlaceSchema = new mongoose.Schema({
 
   // Media
   images: [{ type: String }],        // Legacy field
+  imageAlt: { type: String, trim: true, maxlength: 180 },
   gallery: [{ type: String }],       // New: up to 10 photos/videos per city
   youtube: { type: String },
   youtubeVideos: [{ type: String }], // Array for multiple videos
@@ -69,7 +70,7 @@ const PlaceSchema = new mongoose.Schema({
   hotels: [{
     name: { type: String },
     price: { type: String },
-    rating: { type: Number },
+    rating: { type: Number, min: 0, max: 5 },
     tier: { type: String }
   }],
   foods: [{
@@ -110,5 +111,9 @@ PlaceSchema.pre('validate', function () {
     this.slug = this.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   }
 });
+
+PlaceSchema.index({ status: 1, showOnHomepage: -1, updatedAt: -1 });
+PlaceSchema.index({ status: 1, state: 1, name: 1 });
+PlaceSchema.index({ name: 'text', city: 'text', state: 'text', description: 'text', tags: 'text', categories: 'text' });
 
 module.exports = mongoose.model('Place', PlaceSchema);

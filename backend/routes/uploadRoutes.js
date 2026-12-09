@@ -8,7 +8,9 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { requireAdmin } = require('../middleware/authMiddleware');
+const { requireAdmin, requireAuth } = require('../middleware/authMiddleware');
+const { authLimiter } = require('../middleware/rateLimiters');
+const AppError = require('../utils/AppError');
 
 let cloudinary = null;
 try {
@@ -56,6 +58,40 @@ const upload = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter
 });
+
+const imageUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 5 * 1024 * 1024, fields: 0 } });
+
+function requireMediaStorage(req, res, next) {
+  if (!cloudinary) return next(new AppError(503, 'Image uploads require configured media storage. Use an HTTPS image URL.'));
+  next();
+}
+
+function supportedImage(buffer) {
+  return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff ||
+    buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
+    ['GIF87a', 'GIF89a'].includes(buffer.toString('ascii', 0, 6)) ||
+    buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+}
+
+function storeImage(folder) {
+  return async (req, res) => {
+    if (!req.file || !supportedImage(req.file.buffer)) throw new AppError(400, 'Upload a JPEG, PNG, GIF or WebP image.');
+    const result = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream({
+        resource_type: 'image', folder, allowed_formats: ['jpg', 'jpeg', 'png', 'gif', 'webp'], timeout: 25000,
+      }, (error, value) => {
+        if (error || !value?.secure_url) reject(new AppError(502, 'Image storage did not accept this file.'));
+        else resolve(value);
+      });
+      stream.on('error', () => reject(new AppError(502, 'Image upload failed.')));
+      stream.end(req.file.buffer);
+    });
+    res.status(201).json({ url: result.secure_url });
+  };
+}
+
+router.post('/image', requireAdmin, requireMediaStorage, imageUpload.single('file'), storeImage(process.env.CLOUDINARY_FOLDER || 'travai/cities'));
+router.post('/avatar', requireAuth, authLimiter, requireMediaStorage, imageUpload.single('file'), storeImage('travai/avatars'));
 
 // Upload single file (admin only)
 router.post('/', requireAdmin, upload.single('file'), async (req, res) => {

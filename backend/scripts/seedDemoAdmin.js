@@ -18,11 +18,11 @@ async function run() {
   if (existing) {
     existing.name = name;
     existing.password = hash;
-    existing.isAdmin = true;
+    existing.role = 'admin';
     await existing.save();
     console.log(`Demo admin updated: ${email}`);
   } else {
-    await User.create({ name, email, password: hash, isAdmin: true });
+    await User.create({ name, email, password: hash, role: 'admin' });
     console.log(`Demo admin created: ${email}`);
   }
   await disconnectDatabase();

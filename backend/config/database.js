@@ -14,7 +14,7 @@ async function connectDatabase() {
     throw new Error('MONGODB_URI is required');
   }
 
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, autoIndex: false, autoCreate: false });
   return mongoose.connection;
 }
 

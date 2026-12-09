@@ -16,13 +16,15 @@ const requireAuth = asyncHandler(async (req, res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'travai-api' });
   } catch {
     throw new AppError(401, 'Your session is invalid or has expired.');
   }
 
-  const user = await User.findById(payload.sub).select('-password');
+  const user = await User.findById(payload.sub);
   if (!user) throw new AppError(401, 'The account for this session no longer exists.');
+  if ((payload.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) throw new AppError(401, 'Your password changed. Sign in again.');
+  if (user.accountStatus === 'suspended') throw new AppError(403, 'This account has been suspended.');
   req.user = user;
   next();
 });
@@ -30,7 +32,7 @@ const requireAuth = asyncHandler(async (req, res, next) => {
 function requireAdmin(req, res, next) {
   requireAuth(req, res, (error) => {
     if (error) return next(error);
-    if (!req.user.isAdmin) return next(new AppError(403, 'Administrator access required.'));
+    if (req.user.role !== 'admin') return next(new AppError(403, 'Administrator access required.'));
     next();
   });
 }

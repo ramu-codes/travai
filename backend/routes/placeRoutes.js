@@ -9,6 +9,7 @@ const controller = require('../controllers/destinationController');
 
 const router = express.Router();
 router.get('/', asyncHandler(controller.listDestinations));
+router.get('/filters', asyncHandler(controller.listFilters));
 router.get('/:idOrSlug', asyncHandler(controller.getDestination));
 
 module.exports = router;

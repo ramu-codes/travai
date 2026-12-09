@@ -16,13 +16,17 @@ function errorHandler(error, req, res, next) {
   let statusCode = error.statusCode || 500;
   let message = error.isOperational ? error.message : 'An unexpected server error occurred.';
 
-  if (error.name === 'ValidationError') {
+  if (['ValidationError', 'CastError'].includes(error.name)) {
     statusCode = 400;
     message = 'The submitted data is invalid.';
   }
   if (error.code === 11000) {
     statusCode = 409;
     message = 'A record with that value already exists.';
+  }
+  if (error.name === 'MulterError') {
+    statusCode = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    message = error.code === 'LIMIT_FILE_SIZE' ? 'The file exceeds the upload limit.' : 'Invalid file upload.';
   }
 
   if (statusCode >= 500) console.error(error);

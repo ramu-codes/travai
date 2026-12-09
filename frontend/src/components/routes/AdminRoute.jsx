@@ -1,4 +1,4 @@
-/** Restricts the admin console to authenticated accounts with isAdmin=true. */
+/** Restricts the admin console to authenticated accounts with the database-managed admin role. */
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 
@@ -7,6 +7,6 @@ export default function AdminRoute({ children }) {
   const location = useLocation();
   if (!ready) return <div className="page-loading" aria-live="polite">Checking administrator access…</div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname, message: 'Log in with an administrator account.' }} />;
-  if (!user.isAdmin) return <Navigate to="/" replace />;
+  if (user.role !== 'admin') return <Navigate to="/" replace />;
   return children;
 }

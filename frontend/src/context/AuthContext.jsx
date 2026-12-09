@@ -10,31 +10,32 @@ import { authService } from '../services/authService';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('travai-user')); } catch { return null; }
-  });
+  const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('travai-token');
+    localStorage.removeItem('travai-user');
     if (!token) { setReady(true); return; }
+    let active = true;
+    const current = () => active && localStorage.getItem('travai-token') === token;
     authService.profile()
       .then(({ user: currentUser }) => {
-        setUser(currentUser);
-        localStorage.setItem('travai-user', JSON.stringify(currentUser));
+        if (current()) setUser(currentUser);
       })
-      .catch(() => {
-        localStorage.removeItem('travai-token');
-        localStorage.removeItem('travai-user');
+      .catch((error) => {
+        if (!current()) return;
+        if ([401, 403].includes(error.status)) localStorage.removeItem('travai-token');
         setUser(null);
       })
-      .finally(() => setReady(true));
+      .finally(() => { if (active) setReady(true); });
+    return () => { active = false; };
   }, []);
 
   function acceptSession(payload) {
     localStorage.setItem('travai-token', payload.token);
-    localStorage.setItem('travai-user', JSON.stringify(payload.user));
     setUser(payload.user);
+    setReady(true);
     return payload.user;
   }
 
@@ -51,9 +52,9 @@ export function AuthProvider({ children }) {
     async updateProfile(values) {
       const payload = await authService.updateProfile(values);
       setUser(payload.user);
-      localStorage.setItem('travai-user', JSON.stringify(payload.user));
       return payload.user;
     },
+    changePassword: async (values) => acceptSession(await authService.changePassword(values)),
   }), [user, ready]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

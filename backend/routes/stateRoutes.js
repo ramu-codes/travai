@@ -1,39 +1,28 @@
-/** File: routes/stateRoutes.js — Public legacy state listing/detail routes retained for compatibility. */
 const express = require('express');
-const router = express.Router();
 const State = require('../models/State');
 const Place = require('../models/Place');
+const AppError = require('../utils/AppError');
 
-// Get all published states
+const router = express.Router();
+const published = { status: 'Published' };
+
 router.get('/', async (req, res) => {
-  try {
-    const { search, category, season } = req.query;
-    let query = { status: 'Published' };
-    if (search) query.name = { $regex: search, $options: 'i' };
-    if (category && category !== 'All') query.category = category;
-    if (season && season !== 'All') {
-      query.$or = [{ bestSeason: season }, { bestSeason: 'Any' }];
-    }
-    const states = await State.find(query).sort({ name: 1 });
-    res.json(states);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+  const { search, category, season } = req.query;
+  for (const value of [search, category, season]) {
+    if (value !== undefined && (typeof value !== 'string' || value.length > 80)) throw new AppError(400, 'Invalid state filter.');
   }
+  const filter = { ...published };
+  if (search) filter.name = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  if (category && category !== 'All') filter.category = category;
+  if (season && season !== 'All') filter.bestSeason = { $in: [season, 'Any'] };
+  res.json(await State.find(filter).select('-__v').sort({ name: 1 }).lean());
 });
 
-// Get single state by slug with its places
 router.get('/:slug', async (req, res) => {
-  try {
-    const state = await State.findOne({ slug: req.params.slug });
-    if (!state) return res.status(404).json({ message: 'State not found' });
-
-    // Get all published places for this state
-    const places = await Place.find({ state: state.name, status: 'Published' }).sort({ name: 1 });
-
-    res.json({ state, places });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
+  const state = await State.findOne({ ...published, slug: req.params.slug }).select('-__v').lean();
+  if (!state) throw new AppError(404, 'State not found.');
+  const places = await Place.find({ ...published, state: state.name }).select('-reviews -blogs -__v').sort({ name: 1 }).lean();
+  res.json({ state, places });
 });
 
 module.exports = router;

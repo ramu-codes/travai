@@ -10,7 +10,10 @@ function userResponse(user) {
     name: user.name,
     email: user.email,
     mobile: user.mobile || '',
-    isAdmin: Boolean(user.isAdmin),
+    avatarUrl: user.avatarUrl || '',
+    bio: user.bio || '',
+    role: user.role === 'admin' ? 'admin' : 'user',
+    accountStatus: user.accountStatus || 'active',
     preferences: user.preferences || {},
     settings: user.settings || {},
   };

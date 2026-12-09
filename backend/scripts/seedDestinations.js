@@ -50,12 +50,12 @@ const destinations = [
   {
     name: 'Munnar', slug: 'munnar', city: 'Munnar', state: 'Kerala', tagline: 'Tea gardens and misty Western Ghats',
     description: 'A hill destination in Kerala known for rolling tea estates, viewpoints and the biodiversity of the Western Ghats.',
-    images: [image('photo-1593693411515-c20261bcad6e')], categories: ['Mountains', 'Nature', 'Wildlife'], tags: ['tea', 'Western Ghats', 'viewpoints'], travellerTypes: ['Couples', 'Families', 'Nature lovers'], activities: ['Tea estate visits', 'Viewpoints', 'Nature walks'],
+    images: ['https://upload.wikimedia.org/wikipedia/commons/3/38/Munnar_tea_gardens.jpg'], categories: ['Mountains', 'Nature', 'Wildlife'], tags: ['tea', 'Western Ghats', 'viewpoints'], travellerTypes: ['Couples', 'Families', 'Nature lovers'], activities: ['Tea estate visits', 'Viewpoints', 'Nature walks'],
     season: ['Winter', 'Spring', 'Autumn'], bestTime: 'September to March for commonly preferred touring conditions', durationNeeded: '3–4 days', estimatedCost: 'Estimated ₹2,000–₹5,000 per person/day', dailyBudget: { min: 2000, max: 5000, note: 'Transport and estate stays can change the total.' },
     nearestAirport: 'Cochin International Airport', nearestRailway: 'Aluva or Ernakulam, followed by road travel', weather: 'Cooler than Kerala’s lowlands, with heavy monsoon rainfall',
     attractions: [{ name: 'Eravikulam National Park', timing: 'Check official opening and seasonal closures', description: 'Protected high-altitude grassland habitat.' }, { name: 'Tea Museum', timing: 'Check locally', description: 'An introduction to Munnar’s tea history.' }, { name: 'Mattupetty', timing: 'Daytime', description: 'Reservoir and surrounding hill scenery.' }],
     foods: [{ name: 'Kerala meals', famous: 'Rice with regional curries' }, { name: 'Appam and stew', famous: 'Kerala breakfast combination' }], culture: ['Tea plantation heritage', 'Kerala food and craft traditions'], tips: ['Expect winding hill roads.', 'Check park closure dates before planning.'],
-    sources: [{ label: 'Kerala Tourism — Munnar', url: 'https://www.keralatourism.org/munnar/munnar.php', lastVerifiedAt: verified }], coordinates: { lat: 10.0889, lng: 77.0595 }, budgetTier: 'Medium', showOnHomepage: true
+    sources: [{ label: 'Kerala Tourism — Munnar', url: 'https://www.keralatourism.org/munnar/munnar.php', lastVerifiedAt: verified }, { label: 'Image: Munnar tea gardens (public domain, Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Munnar_tea_gardens.jpg', lastVerifiedAt: verified }], coordinates: { lat: 10.0889, lng: 77.0595 }, budgetTier: 'Medium', showOnHomepage: true
   },
   {
     name: 'Hampi', slug: 'hampi', city: 'Hampi', state: 'Karnataka', tagline: 'Ruins, boulders and Vijayanagara history',
@@ -70,12 +70,12 @@ const destinations = [
   {
     name: 'Varanasi', slug: 'varanasi', city: 'Varanasi', state: 'Uttar Pradesh', tagline: 'Ancient lanes and life along the Ganga',
     description: 'One of India’s oldest living cities, centred on riverside ghats, temples, music, crafts and layered spiritual traditions.',
-    images: [image('photo-1561361513-2d000a50f0dc')], categories: ['Spiritual', 'Culture', 'Heritage'], tags: ['Ganga', 'ghats', 'old city'], travellerTypes: ['Culture travellers', 'Solo', 'Families'], activities: ['Ghat walks', 'Boat rides', 'Craft shopping'],
+    images: ['https://upload.wikimedia.org/wikipedia/commons/3/35/Varanasi%2C_India%2C_Varanasi_eternal.jpg'], categories: ['Spiritual', 'Culture', 'Heritage'], tags: ['Ganga', 'ghats', 'old city'], travellerTypes: ['Culture travellers', 'Solo', 'Families'], activities: ['Ghat walks', 'Boat rides', 'Craft shopping'],
     season: ['Autumn', 'Winter', 'Spring'], bestTime: 'October to March for cooler conditions', durationNeeded: '2–4 days', estimatedCost: 'Estimated ₹1,500–₹4,000 per person/day', dailyBudget: { min: 1500, max: 4000, note: 'Boat and guide prices should be confirmed locally.' },
     nearestAirport: 'Lal Bahadur Shastri International Airport', nearestRailway: 'Varanasi Junction or Banaras station', weather: 'Very hot summers, monsoon rains and cooler winters',
     attractions: [{ name: 'Dashashwamedh Ghat', timing: 'Accessible through the day', description: 'Prominent riverfront ghat with evening ceremonies.' }, { name: 'Sarnath', timing: 'Check monument and museum hours', description: 'Important Buddhist site near Varanasi.' }, { name: 'Old city lanes', timing: 'Daytime recommended for first visits', description: 'Dense historic neighbourhood around temples and markets.' }],
     foods: [{ name: 'Kachori sabzi', famous: 'Popular breakfast' }, { name: 'Banarasi paan', famous: 'Well-known local preparation' }], culture: ['Hindustani music traditions', 'Banarasi silk weaving'], tips: ['Dress respectfully at religious sites.', 'Agree prices before private boat or guide services.'],
-    sources: [{ label: 'Uttar Pradesh Tourism — Varanasi', url: 'https://www.uptourism.gov.in/en/page/varanasi', lastVerifiedAt: verified }], coordinates: { lat: 25.3176, lng: 82.9739 }, budgetTier: 'Budget', showOnHomepage: true, isTrending: true
+    sources: [{ label: 'Uttar Pradesh Tourism — Varanasi', url: 'https://www.uptourism.gov.in/en/page/varanasi', lastVerifiedAt: verified }, { label: 'Image: Varanasi eternal by Vyacheslav Argenberg (CC BY 4.0)', url: 'https://commons.wikimedia.org/wiki/File:Varanasi,_India,_Varanasi_eternal.jpg', lastVerifiedAt: verified }], coordinates: { lat: 25.3176, lng: 82.9739 }, budgetTier: 'Budget', showOnHomepage: true, isTrending: true
   },
   {
     name: 'Rishikesh', slug: 'rishikesh', city: 'Rishikesh', state: 'Uttarakhand', tagline: 'Yoga, the Ganga and Himalayan foothill adventure',
