@@ -1,166 +1,225 @@
-# TravAI V2
+<div align="center">
+
+# TravAI
+
+### Travel. Reimagined.
 
 **Plan smarter. Explore more. Travel better.**
 
-TravAI is a guest-first MERN travel planning platform for discovering Indian destinations and generating structured, personalized itineraries with Google Gemini. Visitors can explore and plan without creating an account; authentication is required only for personal saved trips, favourites and profile settings.
+An AI-powered travel platform for discovering India and planning personalized journeys.
 
-## Implemented features
+[Live Website](https://travai-wheat.vercel.app) · [API Health](https://travai-backend.onrender.com/api/health) · [Architecture](docs/ARCHITECTURE.md)
 
-- Responsive destination discovery with search, state, category, budget and sort controls.
-- Database-backed Spotlight search across published destinations, states, experiences and travel journals.
-- Live journal search across title, destination, category, tags, author and content with reusable pagination.
-- Destination detail pages with attractions, transport, timing and clearly labelled estimates.
-- Three-step AI planner and validated day-by-day result view.
-- Public AI planning with instance-local request limits.
-- Registration/login with bcrypt password hashing and JWT sessions.
-- Owner-scoped saved trips and favourites in MongoDB.
-- Light, Dark and System themes with persisted preference.
-- Protected responsive admin console for destination/article CRUD, publishing, metrics, MongoDB roles and account suspension.
-- Idempotent, source-attributed demo catalogue with eight Indian destinations.
-- Route-based frontend code splitting, request cancellation and bundled public fallback content.
-- Centralized backend validation/errors and modular controllers/services/models.
+</div>
 
-TravAI does not provide booking, live inventory, real-time transport or guaranteed costs. AI results must be verified before travel.
+## Overview
 
-## Architecture
+TravAI is a guest-first MERN application that combines destination discovery, travel journals and structured itinerary generation using Google Gemini. Visitors can explore and plan without an account; authentication is required for personal saved trips, favourites and account settings.
+
+## Product Showcase
+
+<div align="center">
+  <img src="docs/screenshots/Screenshot%202026-12-10%20012418.png" width="100%" alt="TravAI application screenshot 1" />
+</div>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/Screenshot%202026-12-10%20012501.png" alt="TravAI application screenshot 2" width="100%" /></td>
+<td width="50%"><img src="docs/screenshots/Screenshot%202026-12-10%20012539.png" alt="TravAI application screenshot 3" width="100%" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/Screenshot%202026-12-10%20012613.png" alt="TravAI application screenshot 4" width="100%" /></td>
+<td width="50%"><img src="docs/screenshots/Screenshot%202026-12-10%20012649.png" alt="TravAI application screenshot 5" width="100%" /></td>
+</tr>
+</table>
+
+## Key Features
+
+| Feature | Description |
+| --- | --- |
+| Destination discovery | Search and filter Indian destinations by state, category and budget. |
+| AI travel planner | Generate structured, personalized day-by-day itineraries. |
+| Floating AI Copilot | Access travel assistance from public-facing pages. |
+| Spotlight search | Database-backed suggestions across destinations, states and travel content. |
+| Travel journal | Search articles and browse paginated results. |
+| Product tour | Guided onboarding and interactive feature discovery. |
+| Admin workspace | Manage destinations, articles, users and publication settings. |
+| Admin demo | Explore administrative workflows with isolated sample data. |
+| Personal workspace | Manage saved trips, favourites and account preferences. |
+| Responsive design | Adaptive layouts and Light, Dark and System themes. |
+
+## System Architecture
 
 ```mermaid
 flowchart LR
-    B[React browser client] -->|JSON / Bearer JWT| E[Express API]
+    B[React browser client] -->|REST API and JWT| E[Express API]
     E --> C[Controllers and validation]
-    C --> M[(MongoDB)]
+    C --> M[(MongoDB Atlas)]
     C --> G[Gemini REST API]
-    E --> R[Instance-local rate limits]
+    E --> R[Rate limiting]
 ```
 
-Redis is not used or required. The memory-backed limiter is appropriate for the intended single-instance deployment; multiple API instances need a compatible shared limiting strategy.
+The React frontend is hosted on Vercel and the Express API on Render. MongoDB Atlas stores application data, and Gemini requests are made through the backend. Redis is not required for the current single-instance architecture.
 
-## Technology
+## Technology Stack
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 19, JavaScript/JSX, Vite, Tailwind CSS v4, React Router, Lucide React |
-| Backend | Node.js, Express 5, JavaScript, express-rate-limit |
-| Data | MongoDB, Mongoose |
-| Security | bcrypt, JWT, MongoDB RBAC, suspension checks, input validation, CORS allowlist, security headers |
-| AI | Gemini REST API called only by the backend |
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite, JavaScript, Tailwind CSS v4, React Router, Lucide React |
+| Backend | Node.js, Express 5, REST APIs |
+| Database | MongoDB Atlas, Mongoose |
+| AI | Google Gemini REST API |
+| Security | JWT, bcrypt, RBAC, validation, CORS, rate limiting |
+| Deployment | Vercel, Render |
+| Media | Cloudinary when configured |
 
-## Quick start
+## Engineering Highlights
 
-Prerequisites: Node.js 20.19+, npm and MongoDB.
+- Modular controllers, services and database models.
+- Backend-enforced administrator permissions and account suspension checks.
+- Owner-scoped personal data and saved itineraries.
+- Debounced search, request cancellation and reusable pagination.
+- Route-based code splitting and centralized error handling.
+- Server-only AI credentials and isolated public admin demonstration.
+
+## Getting Started
+
+Prerequisites: Node.js 20.19+, npm, MongoDB and a Gemini API key for AI features. Use a supported Node.js version compatible with the project.
 
 ```bash
-git clone https://github.com/ramu-codes/travai-ram.git
-cd travai-ram
-
-cd backend
-npm install
-copy .env.example .env.local
-
-cd ../frontend
-npm install
-copy .env.example .env.local
+git clone https://github.com/ramu-codes/travai.git
+cd travai
 ```
 
-Edit `backend/.env.local` with a local `MONGODB_URI`, a random `JWT_SECRET` of at least 32 characters and, for AI planning, `GEMINI_API_KEY`.
-
-Seed the demo catalogue before the first run:
-
-```bash
-cd backend
-npm run seed:destinations
-```
-
-To create a local demo administrator, set `DEMO_ADMIN_EMAIL` and `DEMO_ADMIN_PASSWORD` in your terminal for one command, then run `npm run seed:admin`. These values are intentionally not stored in source control.
-
-Start the API and client in separate terminals:
+### Backend
 
 ```bash
 cd backend
+npm ci
+```
+
+Create `.env.local` from `.env.example` and configure the required values. Start the API:
+
+```bash
 npm run dev
 ```
 
+For an isolated local development database, optionally run `npm run seed:destinations` before starting the server. See the [Admin Guide](docs/ADMIN_GUIDE.md) for administrator provisioning. Do not seed production data without reviewing the script.
+
+### Frontend
+
+In another terminal, from the repository root:
+
 ```bash
 cd frontend
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. The API defaults to `http://localhost:3001/api`.
+Use the frontend `.env.example` template to configure the local API URL if necessary. Open `http://localhost:5173`. The documented default API URL is `http://localhost:3001/api`.
 
-## Environment variables
+## Environment Variables
 
-| Variable | Location | Required | Purpose |
-|---|---|---:|---|
-| `MONGODB_URI` | Backend | Yes | MongoDB connection string |
-| `JWT_SECRET` | Backend | Yes | Signs seven-day HS256 sessions |
-| `GEMINI_API_KEY` | Backend | For AI | Server-only Gemini credential |
-| `GEMINI_MODEL` | Backend | No | Defaults to `gemini-2.5-flash` |
-| `CLIENT_URL` | Backend | Production | Comma-separated CORS allowlist |
-| `VITE_API_URL` | Frontend | No | Public API base URL |
-| `CLOUDINARY_*` | Backend | For uploads | Persistent production media storage |
+| Variable | Location | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI` | Backend | Database connection |
+| `JWT_SECRET` | Backend | Session signing secret |
+| `GEMINI_API_KEY` | Backend | AI provider credential |
+| `GEMINI_MODEL` | Backend | Optional model selection |
+| `GEMINI_TIMEOUT_MS` | Backend | Optional AI request timeout |
+| `CLIENT_URL` | Backend | Allowed frontend origin(s) |
+| `NODE_ENV` | Backend | Runtime environment |
+| `VITE_API_URL` | Frontend | Public API base URL |
+| `CLOUDINARY_*` | Backend | Optional persistent media storage |
 
-Never place a Gemini key, database string or JWT secret in a `VITE_` variable.
+Never commit real environment files or expose credentials through `VITE_` variables.
 
-## Verification
+## Deployment
+
+| Setting | Vercel | Render |
+| --- | --- | --- |
+| Branch | `main` | `main` |
+| Root directory | `frontend` | `backend` |
+| Build command | `npm run build` | `npm ci --omit=dev` |
+| Output / start | `dist` | `npm start` |
+
+Production configuration:
+
+- Vercel `VITE_API_URL`: `https://travai-backend.onrender.com/api`
+- Render `CLIENT_URL`: `https://travai-wheat.vercel.app`
+- Render health check: `/api/health`
+
+See the [Deployment Guide](docs/DEPLOYMENT.md) for complete instructions.
+
+## Testing
 
 ```bash
 cd frontend
-npm run build
 npm run lint
+npm run build
+```
 
-cd ../backend
+```bash
+cd backend
 npm run check
 npm test
 ```
 
-The latest repository verification completed the frontend build/lint and backend syntax/unit checks. Live Atlas, Gemini, Render and Vercel verification remains environment-dependent; see the test report.
+See the [Test Report](docs/TEST_REPORT.md) and [Project Status](docs/PROJECT_STATUS.md) for recorded results and outstanding verification. A successful deployment does not independently establish that every feature works.
 
 ## Documentation
 
-- [Project audit](PROJECT_AUDIT.md)
-- [Design system](DESIGN.md)
-- [Project overview](docs/PROJECT_OVERVIEW.md)
+<details>
+<summary><b>Architecture, API and database</b></summary>
+
 - [Architecture](docs/ARCHITECTURE.md)
-- [Folder structure](docs/FOLDER_STRUCTURE.md)
-- [File guide](docs/FILE_GUIDE.md)
+- [API Reference](docs/API_REFERENCE.md)
+- [Database](docs/DATABASE.md)
+- [Data Flow](docs/DATA_FLOW.md)
 - [Frontend](docs/FRONTEND.md)
 - [Backend](docs/BACKEND.md)
-- [Database](docs/DATABASE.md)
-- [API reference](docs/API_REFERENCE.md)
+
+</details>
+
+<details>
+<summary><b>Security, AI and product experience</b></summary>
+
 - [Authentication](docs/AUTHENTICATION.md)
-- [AI integration](docs/AI_INTEGRATION.md)
-- [Data flow](docs/DATA_FLOW.md)
-- [Component guide](docs/COMPONENT_GUIDE.md)
-- [Styling and theme](docs/STYLING_AND_THEME.md)
 - [Security](docs/SECURITY.md)
-- [Environment variables](docs/ENVIRONMENT_VARIABLES.md)
+- [AI Integration](docs/AI_INTEGRATION.md)
+- [Admin Guide](docs/ADMIN_GUIDE.md)
+- [Product Experience](docs/PRODUCT_EXPERIENCE.md)
+- [Design System](DESIGN.md)
+
+</details>
+
+<details>
+<summary><b>Setup, deployment and maintenance</b></summary>
+
 - [Installation](docs/INSTALLATION.md)
+- [Environment Variables](docs/ENVIRONMENT_VARIABLES.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
-- [Latest test report](docs/TEST_REPORT.md)
-- [Onboarding, Admin Demo and Copilot](docs/PRODUCT_EXPERIENCE.md)
-- [Production readiness status](docs/PROJECT_STATUS.md)
-- [Admin guide](docs/ADMIN_GUIDE.md)
-- [Changelog](docs/CHANGELOG.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Learning guide](docs/LEARNING_GUIDE.md)
-- [Interview preparation](docs/INTERVIEW_PREPARATION.md)
+- [Changelog](docs/CHANGELOG.md)
 
-## Deployment notes
+</details>
 
-Use `frontend` as the Vercel root (`npm run build`, output `dist`) and `backend` as the Render root (`npm start`). The included `frontend/vercel.json` and root `render.yaml` configure SPA navigation and the API health check. Configure `VITE_API_URL` before the frontend build and the exact frontend origin in backend `CLIENT_URL`.
+## Known Limitations
 
-## Known limitations
-
-- Demo destination information and estimates still require editorial review before production use.
-- Remote destination photos require network access and should be replaced with controlled, licensed assets. Seeded Wikimedia replacements retain their licence/attribution links in each destination's visible information sources.
-- No password reset, email verification, social login or booking system is displayed or claimed.
-- Browser screenshot QA was unavailable in the implementation environment; responsive CSS, production build, API and unit verification passed.
-
-## Security reporting
-
-Do not commit `.env` files or credentials. See [Security](docs/SECURITY.md) for the implemented controls and production checklist.
+- Travel information and costs are estimates; verify AI recommendations before travel.
+- Live booking, guaranteed pricing and real-time transport inventory are not supported.
+- AI availability depends on provider availability and quota.
+- Free hosting may introduce cold starts.
+- Instance-local rate limiting requires a shared strategy for multi-instance deployments.
+- Remote imagery and destination information require editorial and licence review.
 
 ## Author
 
-Ramu Chaurasiya — [GitHub](https://github.com/ramu-codes)
+**Ramu Chaurasiya**
+
+[GitHub](https://github.com/ramu-codes) · [Portfolio](https://ram-s-portfolio-olive.vercel.app)
+
+---
+
+<div align="center"><b>TravAI — Travel. Reimagined.</b></div>
