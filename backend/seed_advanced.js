@@ -2,7 +2,7 @@
  * File: seed_advanced.js
  * Purpose: Legacy development seed for editorial state/place/blog content.
  * Usage: Run manually against a disposable database after reviewing its records.
- * Security: Reads MONGODB_URI from backend environment configuration.
+ * Security: Requires a separate local, disposable seed database.
  */
 const path = require('path');
 require('dotenv').config({ path: [path.join(__dirname, '.env.local'), path.join(__dirname, '.env')] });
@@ -11,7 +11,10 @@ const State = require('./models/State');
 const Place = require('./models/Place');
 const Blog = require('./models/Blog');
 
-const DB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/travai';
+const DB_URI = process.env.MONGODB_SEED_URI;
+if (!/^mongodb:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/travai_seed(?:\?.*)?$/.test(DB_URI || '')) {
+  throw new Error('Set MONGODB_SEED_URI to the disposable local travai_seed database.');
+}
 
 const statesData = [
   { name: 'Rajasthan', tagline: 'Land of Kings', desc: 'Experience vibrant culture and majestic forts.', img: 'https://images.unsplash.com/photo-1477587458883-47145ed94245?w=800', category: 'Culture', places: 5, status: 'Published' },

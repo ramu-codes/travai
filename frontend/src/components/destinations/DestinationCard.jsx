@@ -6,13 +6,14 @@
 import { Heart, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { useGlassReflection } from '../../hooks/useGlassReflection';
+import ContentImage from '../ui/ContentImage';
 
 export default function DestinationCard({ destination, onFavourite }) {
   const ref = useGlassReflection();
   const image = destination.images?.[0] || destination.gallery?.[0];
   return <article ref={ref} className="glass destination-card">
     <div className="destination-card__image-wrap">
-      {image ? <img src={image} alt={`${destination.name}, ${destination.state}`} loading="lazy" /> : <div className="image-placeholder" aria-label="No destination photo available" />}
+      <ContentImage src={image} alt={destination.imageAlt || `${destination.name}, ${destination.state}`} />
       {onFavourite && <button className="icon-button favourite-button" onClick={() => onFavourite(destination)} aria-label={`Save ${destination.name} to favourites`}><Heart size={18} /></button>}
     </div>
     <div className="destination-card__body">

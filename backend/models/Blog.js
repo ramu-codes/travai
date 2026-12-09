@@ -16,7 +16,7 @@ const BlogSchema = new mongoose.Schema({
   seoDescription: { type: String },
   views: { type: Number, default: 0 },
   tags: [{ type: String }],
-}, { timestamps: true });
+}, { timestamps: true, collection: 'blogs' });
 
 // Auto-generate slug from title
 BlogSchema.pre('validate', function () {
@@ -24,5 +24,8 @@ BlogSchema.pre('validate', function () {
     this.slug = this.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   }
 });
+
+BlogSchema.index({ status: 1, createdAt: -1 });
+BlogSchema.index({ title: 'text', excerpt: 'text', content: 'text', author: 'text', tags: 'text' });
 
 module.exports = mongoose.model('Blog', BlogSchema);

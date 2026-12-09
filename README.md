@@ -7,13 +7,15 @@ TravAI is a guest-first MERN travel planning platform for discovering Indian des
 ## Implemented features
 
 - Responsive destination discovery with search, state, category, budget and sort controls.
+- Database-backed Spotlight search across published destinations, states, experiences and travel journals.
+- Live journal search across title, destination, category, tags, author and content with reusable pagination.
 - Destination detail pages with attractions, transport, timing and clearly labelled estimates.
 - Three-step AI planner and validated day-by-day result view.
 - Public AI planning with instance-local request limits.
 - Registration/login with bcrypt password hashing and JWT sessions.
 - Owner-scoped saved trips and favourites in MongoDB.
 - Light, Dark and System themes with persisted preference.
-- Protected responsive admin console for destination CRUD, publishing, metrics and user roles.
+- Protected responsive admin console for destination/article CRUD, publishing, metrics, MongoDB roles and account suspension.
 - Idempotent, source-attributed demo catalogue with eight Indian destinations.
 - Route-based frontend code splitting, request cancellation and bundled public fallback content.
 - Centralized backend validation/errors and modular controllers/services/models.
@@ -40,7 +42,7 @@ Redis is not used or required. The memory-backed limiter is appropriate for the 
 | Frontend | React 19, JavaScript/JSX, Vite, Tailwind CSS v4, React Router, Lucide React |
 | Backend | Node.js, Express 5, JavaScript, express-rate-limit |
 | Data | MongoDB, Mongoose |
-| Security | bcrypt, JWT, input validation, CORS allowlist, security headers |
+| Security | bcrypt, JWT, MongoDB RBAC, suspension checks, input validation, CORS allowlist, security headers |
 | AI | Gemini REST API called only by the backend |
 
 ## Quick start
@@ -93,8 +95,9 @@ Open `http://localhost:5173`. The API defaults to `http://localhost:3001/api`.
 | `JWT_SECRET` | Backend | Yes | Signs seven-day HS256 sessions |
 | `GEMINI_API_KEY` | Backend | For AI | Server-only Gemini credential |
 | `GEMINI_MODEL` | Backend | No | Defaults to `gemini-2.5-flash` |
-| `CLIENT_URL` | Backend | No | Comma-separated CORS allowlist |
+| `CLIENT_URL` | Backend | Production | Comma-separated CORS allowlist |
 | `VITE_API_URL` | Frontend | No | Public API base URL |
+| `CLOUDINARY_*` | Backend | For uploads | Persistent production media storage |
 
 Never place a Gemini key, database string or JWT secret in a `VITE_` variable.
 
@@ -110,7 +113,7 @@ npm run check
 npm test
 ```
 
-The latest verification completed the frontend build, backend syntax/unit checks, live local MongoDB login/admin API flow, and one structured Gemini itinerary request successfully.
+The latest repository verification completed the frontend build/lint and backend syntax/unit checks. Live Atlas, Gemini, Render and Vercel verification remains environment-dependent; see the test report.
 
 ## Documentation
 
@@ -134,6 +137,9 @@ The latest verification completed the frontend build, backend syntax/unit checks
 - [Installation](docs/INSTALLATION.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)
+- [Latest test report](docs/TEST_REPORT.md)
+- [Onboarding, Admin Demo and Copilot](docs/PRODUCT_EXPERIENCE.md)
+- [Production readiness status](docs/PROJECT_STATUS.md)
 - [Admin guide](docs/ADMIN_GUIDE.md)
 - [Changelog](docs/CHANGELOG.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
@@ -142,12 +148,12 @@ The latest verification completed the frontend build, backend syntax/unit checks
 
 ## Deployment notes
 
-Build the frontend with `npm run build` and serve `frontend/dist` from a static host. Run `backend/server.js` on a Node host with HTTPS, environment secrets and network access to MongoDB/Gemini. Configure `VITE_API_URL` before the frontend build and `CLIENT_URL` on the API.
+Use `frontend` as the Vercel root (`npm run build`, output `dist`) and `backend` as the Render root (`npm start`). The included `frontend/vercel.json` and root `render.yaml` configure SPA navigation and the API health check. Configure `VITE_API_URL` before the frontend build and the exact frontend origin in backend `CLIENT_URL`.
 
 ## Known limitations
 
 - Demo destination information and estimates still require editorial review before production use.
-- Remote destination photos require network access and should be replaced with controlled, licensed assets.
+- Remote destination photos require network access and should be replaced with controlled, licensed assets. Seeded Wikimedia replacements retain their licence/attribution links in each destination's visible information sources.
 - No password reset, email verification, social login or booking system is displayed or claimed.
 - Browser screenshot QA was unavailable in the implementation environment; responsive CSS, production build, API and unit verification passed.
 

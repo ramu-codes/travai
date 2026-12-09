@@ -1,21 +1,53 @@
 /** Responsive administrator console for metrics, destination content and user roles. */
-import { Activity, Database, MapPinned, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { adminService } from '../services/adminService';
+import { Activity, Database, MapPinned, Pencil, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOutletContext } from 'react-router';
+import { adminService as liveAdminService } from '../services/adminService';
 import { useAuth } from '../context/AuthContext';
+import AdminBlogs from '../components/blogs/AdminBlogs';
+import ExperienceSettings from '../components/layout/ExperienceSettings';
+import Pagination from '../components/ui/Pagination';
+import UserAvatar from '../components/ui/UserAvatar';
+import AdminLayout from '../components/admin/AdminLayout';
+import DestinationEditor from '../components/admin/DestinationEditor';
+import DestinationTable from '../components/admin/DestinationTable';
+import { ExperienceDialog, GuidedTour } from '../components/layout/ProductExperience';
+import AdminStates from '../components/layout/AdminStates';
 
-const emptyForm = { name: '', state: '', tagline: '', description: '', image: '', categories: '', bestTime: '', durationNeeded: '', estimatedCost: '', status: 'Draft', showOnHomepage: false };
+const sections = [
+  ['overview', Activity, 'Overview', 'Review live catalogue counts and publication status.'],
+  ['destinations', MapPinned, 'Destinations', 'Manage destination content, attractions, accommodation, transportation and videos.'],
+  ['states', MapPinned, 'States', 'Manage the state records displayed on the homepage.'],
+  ['blogs', Pencil, 'Articles', 'Write, preview and publish Travel Journal articles.'],
+  ['users', Users, 'Users', 'Review account status and administer access.'],
+  ['system', Database, 'System', 'Check API and catalogue availability.'],
+  ['settings', ShieldCheck, 'Settings', 'Control onboarding and assistant features.'],
+];
 
 export default function Admin() {
   const { user } = useAuth();
+  const { setSettings } = useOutletContext();
+  const [tourIndex, setTourIndex] = useState(null);
+  return <>
+    <AdminWorkspace user={user} service={liveAdminService} onSettingsSaved={setSettings} onTour={() => setTourIndex(0)} tourSection={sections[tourIndex]?.[0]} />
+    {tourIndex !== null && <GuidedTour steps={sections.map(([id, , title, copy]) => ['/admin', `[data-tour="admin-current-${id}"]`, title, copy])}
+      index={tourIndex} setIndex={setTourIndex} onClose={() => setTourIndex(null)} onFinish={() => setTourIndex(null)} />}
+  </>;
+}
+
+export function AdminWorkspace({ user, service: adminService, demo = false, onSettingsSaved, onTour, tourSection }) {
   const [tab, setTab] = useState('overview');
   const [stats, setStats] = useState(null);
   const [places, setPlaces] = useState([]);
   const [users, setUsers] = useState([]);
   const [health, setHealth] = useState(null);
-  const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState(null);
-  const [search, setSearch] = useState('');
+  const editorDirty = useRef(false);
+  const [userRole, setUserRole] = useState('');
+  const [userDetails, setUserDetails] = useState(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatus, setUserStatus] = useState('');
+  const [userPage, setUserPage] = useState(1);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -27,29 +59,38 @@ export default function Admin() {
       setStats(nextStats); setPlaces(nextPlaces); setUsers(nextUsers); setHealth(nextHealth);
     } catch (requestError) { setError(requestError.message); }
     finally { setBusy(false); }
-  }, []);
+  }, [adminService]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (tourSection) { setEditing(null); setTab(tourSection); }
+  }, [tourSection]);
 
-  const filteredPlaces = useMemo(() => places.filter((place) => `${place.name} ${place.state}`.toLowerCase().includes(search.toLowerCase())), [places, search]);
+  const matchingUsers = users.filter((entry) => `${entry.name} ${entry.email}`.toLowerCase().includes(userSearch.toLowerCase()) &&
+    (!userStatus || (entry.accountStatus || 'active') === userStatus) && (!userRole || (entry.role || 'user') === userRole));
+  const userPages = Math.max(1, Math.ceil(matchingUsers.length / 10));
+  const currentUserPage = Math.min(userPage, userPages);
 
-  function beginEdit(place) {
-    setEditing(place._id);
-    setForm({ name: place.name || '', state: place.state || '', tagline: place.tagline || '', description: place.description || '', image: place.images?.[0] || '', categories: (place.categories || []).join(', '), bestTime: place.bestTime || '', durationNeeded: place.durationNeeded || '', estimatedCost: place.estimatedCost || '', status: place.status || 'Draft', showOnHomepage: Boolean(place.showOnHomepage) });
-    document.getElementById('destination-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function beforeLeave() {
+    return !editorDirty.current || window.confirm('Discard unsaved destination changes?');
   }
 
-  function resetForm() { setEditing(null); setForm(emptyForm); }
+  function selectSection(section) {
+    if (!beforeLeave()) return false;
+    setEditing(null);
+    setTab(section);
+  }
 
-  async function saveDestination(event) {
-    event.preventDefault(); setError(''); setMessage('');
-    const payload = { ...form, images: form.image ? [form.image] : [], categories: form.categories.split(',').map((item) => item.trim()).filter(Boolean) };
-    delete payload.image;
-    try {
-      if (editing) await adminService.updateDestination(editing, payload);
-      else await adminService.createDestination(payload);
-      setMessage(editing ? 'Destination updated.' : 'Destination created.'); resetForm(); await load();
-    } catch (requestError) { setError(requestError.message); }
+  function closeEditor(saved, dirty) {
+    if (saved || !dirty || beforeLeave()) setEditing(null);
+  }
+
+  async function saveDestination(id, payload) {
+    if (id) await adminService.updateDestination(id, payload);
+    else await adminService.createDestination(payload);
+    setEditing(null);
+    setMessage(id ? 'Destination updated.' : 'Destination created.');
+    await load();
   }
 
   async function togglePublish(place) {
@@ -64,8 +105,16 @@ export default function Admin() {
   }
 
   async function toggleRole(account) {
-    if (!window.confirm(`${account.isAdmin ? 'Remove administrator access from' : 'Make administrator'} ${account.name}?`)) return;
-    try { await adminService.toggleRole(account._id); await load(); }
+    const nextRole = account.role === 'admin' ? 'user' : 'admin';
+    if (!window.confirm(`${nextRole === 'admin' ? 'Make administrator' : 'Remove administrator access from'} ${account.name}?`)) return;
+    try { await adminService.setRole(account._id, nextRole); setMessage(`${account.name}'s role was updated.`); await load(); }
+    catch (requestError) { setError(requestError.message); }
+  }
+
+  async function toggleStatus(account) {
+    const nextStatus = account.accountStatus === 'suspended' ? 'active' : 'suspended';
+    if (!window.confirm(`${nextStatus === 'suspended' ? 'Suspend' : 'Reactivate'} ${account.name}?`)) return;
+    try { await adminService.setAccountStatus(account._id, nextStatus); setMessage(`${account.name}'s account status was updated.`); await load(); }
     catch (requestError) { setError(requestError.message); }
   }
 
@@ -75,19 +124,34 @@ export default function Admin() {
     catch (requestError) { setError(requestError.message); }
   }
 
-  return <div className="page admin-page">
-    <div className="admin-heading"><div><p className="eyebrow">Protected workspace</p><h1>Admin console</h1><p>Signed in as {user.name}. Manage live database content and access.</p></div><button className="button button--secondary" onClick={load} disabled={busy}><RefreshCw size={17} /> Refresh</button></div>
-    <nav className="admin-tabs" aria-label="Admin sections">{[['overview', Activity, 'Overview'], ['destinations', MapPinned, 'Destinations'], ['users', Users, 'Users'], ['system', Database, 'System']].map(([value, Icon, label]) => <button key={value} className={tab === value ? 'is-active' : ''} onClick={() => setTab(value)}><Icon size={17} />{label}</button>)}</nav>
+  return <AdminLayout sections={sections} selected={tab} onSection={selectSection} user={user} demo={demo}
+    busy={busy} onRefresh={load} onTour={stats && !error ? onTour : undefined} beforeLeave={beforeLeave}>
+    {tab === 'blogs' && <AdminBlogs places={places} onChange={load} service={adminService} />}
+    {tab === 'states' && <AdminStates service={adminService} onChange={load} />}
     {error && <div className="form-error" role="alert">{error}</div>}{message && <div className="notice" role="status">{message}</div>}
     {busy && !stats ? <div className="page-loading">Loading admin data…</div> : null}
 
-    {tab === 'overview' && stats && <><section className="admin-metrics">{[[Users, 'Users', stats.users], [MapPinned, 'Destinations', stats.places], [ShieldCheck, 'Published', stats.publishedPlaces], [Activity, 'Saved trips', stats.trips]].map(([Icon, label, value]) => <article className="glass admin-metric" key={label}><Icon /><span>{label}</span><strong>{value ?? 0}</strong></article>)}</section><section className="glass admin-panel"><h2>Content snapshot</h2><div className="admin-summary"><p><strong>{stats.publishedPlaces}</strong> published destinations</p><p><strong>{stats.draftPlaces}</strong> draft destinations</p><p><strong>{stats.blogs}</strong> blog entries</p><p><strong>{stats.states}</strong> state entries</p></div></section></>}
+    {tab === 'settings' && <ExperienceSettings service={adminService} onSaved={onSettingsSaved} />}
+    {tab === 'overview' && stats && <><div className="cms-section-heading"><h1>{demo ? "Sample overview" : "Admin Overview"}</h1></div><section className="admin-metrics" data-tour="admin-metrics">{[[Users, 'Users', stats.users], [Users, 'Active accounts', stats.activeUsers], [MapPinned, 'Destinations', stats.places], [ShieldCheck, 'Published', stats.publishedPlaces], [Pencil, 'Journal articles', stats.blogs], [Activity, 'Saved trips', stats.trips]].filter(([, , value]) => value != null).map(([Icon, label, value]) => <article className="glass admin-metric" key={label}><Icon /><span>{label}</span><strong>{value ?? 0}</strong></article>)}</section><section className="glass admin-panel"><h2>Content snapshot</h2><div className="admin-summary"><p><strong>{stats.publishedPlaces}</strong> published destinations</p><p><strong>{stats.draftPlaces}</strong> draft destinations</p><p><strong>{stats.blogs}</strong> blog entries</p><p><strong>{stats.states}</strong> state entries</p>{stats.categories != null && <p><strong>{stats.categories}</strong> destination categories</p>}</div></section><div className="cms-dashboard-lists"><section className="cms-panel"><h2>Recently updated destinations</h2><ul>{places.filter((entry) => entry.updatedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5).map((entry) => <li key={entry._id}>{entry.name} <small>{new Date(entry.updatedAt).toLocaleDateString()}</small></li>)}</ul>{!places.some((entry) => entry.updatedAt) && <p>No dated updates available.</p>}</section><section className="cms-panel"><h2>Recent registrations</h2><ul>{users.filter((entry) => entry.createdAt).slice(0, 5).map((entry) => <li key={entry._id}>{entry.name} <small>{new Date(entry.createdAt).toLocaleDateString()}</small></li>)}</ul>{!users.some((entry) => entry.createdAt) && <p>No registrations available.</p>}</section></div></>}
 
-    {tab === 'destinations' && <section className="admin-workspace"><div className="glass admin-panel"><div className="admin-panel__heading"><div><h2>Destinations</h2><p>{places.length} records in MongoDB</p></div><input aria-label="Search destinations" placeholder="Search name or state" value={search} onChange={(event) => setSearch(event.target.value)} /></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Destination</th><th>Status</th><th>Homepage</th><th>Actions</th></tr></thead><tbody>{filteredPlaces.map((place) => <tr key={place._id}><td><strong>{place.name}</strong><small>{place.state}</small></td><td><button className={`status-pill status-pill--${place.status.toLowerCase()}`} onClick={() => togglePublish(place)}>{place.status}</button></td><td>{place.showOnHomepage ? 'Yes' : 'No'}</td><td><div className="table-actions"><button className="icon-button" onClick={() => beginEdit(place)} aria-label={`Edit ${place.name}`}><Pencil size={16} /></button><button className="icon-button danger-button" onClick={() => removePlace(place)} aria-label={`Delete ${place.name}`}><Trash2 size={16} /></button></div></td></tr>)}</tbody></table></div></div>
-      <form id="destination-editor" className="glass admin-panel admin-editor" onSubmit={saveDestination}><div className="admin-panel__heading"><div><p className="eyebrow">{editing ? 'Editing record' : 'New record'}</p><h2>{editing ? 'Update destination' : 'Add destination'}</h2></div>{editing && <button type="button" className="text-button" onClick={resetForm}>Cancel</button>}</div><div className="form-grid"><label><span>Name</span><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label><label><span>State</span><input required value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></label><label><span>Tagline</span><input value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></label><label><span>Image URL</span><input type="url" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} /></label><label><span>Categories (comma separated)</span><input value={form.categories} onChange={(e) => setForm({ ...form, categories: e.target.value })} /></label><label><span>Best time</span><input value={form.bestTime} onChange={(e) => setForm({ ...form, bestTime: e.target.value })} /></label><label><span>Suggested duration</span><input value={form.durationNeeded} onChange={(e) => setForm({ ...form, durationNeeded: e.target.value })} /></label><label><span>Estimated cost</span><input value={form.estimatedCost} onChange={(e) => setForm({ ...form, estimatedCost: e.target.value })} /></label><label><span>Status</span><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option>Draft</option><option>Published</option></select></label><label className="checkbox-label"><input type="checkbox" checked={form.showOnHomepage} onChange={(e) => setForm({ ...form, showOnHomepage: e.target.checked })} /><span>Show on homepage</span></label></div><label><span>Description</span><textarea rows="5" required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label><button className="button" type="submit"><Plus size={17} />{editing ? 'Save changes' : 'Create destination'}</button></form></section>}
+    {tab === 'destinations' && (editing ? <DestinationEditor record={editing} service={adminService} demo={demo}
+      dirtyRef={editorDirty} onSave={saveDestination} onClose={closeEditor} /> :
+      <DestinationTable places={places} busy={busy} demo={demo} onEdit={(record) => { setMessage(''); setEditing(record); window.scrollTo(0, 0); }}
+        onPublish={togglePublish} onDelete={removePlace} />)}
 
-      {tab === 'users' && <section className="glass admin-panel"><div className="admin-panel__heading"><div><h2>User access</h2><p>Promote users carefully. Your own role cannot be changed here.</p></div></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>User</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody>{users.map((account) => <tr key={account._id}><td><strong>{account.name}</strong><small>{account.email}</small></td><td>{account.isAdmin ? 'Administrator' : 'Traveller'}</td><td>{new Date(account.createdAt).toLocaleDateString()}</td><td>{account._id === (user.id || user._id) ? <span className="fine-print">Current account</span> : <div className="table-actions"><button className="text-button" onClick={() => toggleRole(account)}>{account.isAdmin ? 'Demote' : 'Promote'}</button><button className="icon-button danger-button" onClick={() => removeUser(account)} aria-label={`Delete ${account.name}`}><Trash2 size={16} /></button></div>}</td></tr>)}</tbody></table></div></section>}
+      {tab === 'users' && <section className="glass admin-panel"><div className="admin-panel__heading"><div><h2>User access</h2><p>{demo ? "Try changes on fictional accounts." : "Roles and suspensions apply on the next authenticated request."}</p></div></div><div className="form-grid"><label><span>Search users</span><input value={userSearch} onChange={(event) => { setUserSearch(event.target.value); setUserPage(1); }} /></label><label><span>Account status</span><select value={userStatus} onChange={(event) => { setUserStatus(event.target.value); setUserPage(1); }}><option value="">All accounts</option><option value="active">Active</option><option value="suspended">Suspended</option></select></label><label><span>Role</span><select value={userRole} onChange={(event) => { setUserRole(event.target.value); setUserPage(1); }}><option value="">All roles</option><option value="user">Traveller</option><option value="admin">Administrator</option></select></label></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead><tbody>{matchingUsers.slice((currentUserPage - 1) * 10, currentUserPage * 10).map((account) => <tr key={account._id}><td><div className="cms-table-item"><UserAvatar user={account} size="small" /><div><button className="text-button user-details-trigger" onClick={() => setUserDetails(account)} aria-label={`View ${account.name}`}>{account.name}</button><small>{account.email}</small></div></div></td><td>{account.role === 'admin' ? 'Administrator' : 'Traveller'}</td><td><span className={`status-pill status-pill--${account.accountStatus || 'active'}`}>{account.accountStatus || 'active'}</span></td><td>{new Date(account.createdAt).toLocaleDateString()}</td><td>{account._id === (user.id || user._id) ? <span className="fine-print">Current account</span> : <div className="table-actions"><button className="text-button" onClick={() => toggleRole(account)}>{account.role === 'admin' ? 'Demote' : 'Promote'}</button><button className="text-button" onClick={() => toggleStatus(account)}>{account.accountStatus === 'suspended' ? 'Activate' : 'Suspend'}</button><button className="icon-button danger-button" onClick={() => removeUser(account)} aria-label={`Delete ${account.name}`}><Trash2 size={16} /></button></div>}</td></tr>)}</tbody></table></div><Pagination page={currentUserPage} pages={userPages} onChange={setUserPage} label="User table pages" scrollTarget=".cms-workspace" /></section>}
 
-    {tab === 'system' && <section className="admin-metrics"><article className="glass admin-panel"><Database /><h2>MongoDB content</h2><p>{places.length} destination records are available to the admin API.</p></article><article className="glass admin-panel"><Activity /><h2>Backend API</h2><p>{health?.status === 'ok' ? `Online · version ${health.version}` : 'Status unavailable'}</p></article><article className="glass admin-panel"><ShieldCheck /><h2>Access control</h2><p>Admin routes require a valid JWT and an administrator role.</p></article></section>}
-  </div>;
+    {tab === 'system' && demo && <section className="glass admin-panel"><h2>Demo environment</h2><p>Sample data resets when you leave. Live AI usage is unavailable in this demo.</p></section>}
+    {userDetails && <ExperienceDialog label="Account details" onClose={() => setUserDetails(null)}>
+      <div className="cms-table-item"><UserAvatar user={userDetails} /><h2>{userDetails.name}</h2></div>
+      <dl className="review-list">
+        <div><dt>Email</dt><dd>{userDetails.email}</dd></div>
+        <div><dt>Role</dt><dd>{userDetails.role === 'admin' ? 'Administrator' : 'Traveller'}</dd></div>
+        <div><dt>Status</dt><dd>{userDetails.accountStatus || 'active'}</dd></div>
+        <div><dt>Joined</dt><dd>{userDetails.createdAt ? new Date(userDetails.createdAt).toLocaleDateString() : 'Unavailable'}</dd></div>
+      </dl>
+      <button className="button button--secondary" onClick={() => setUserDetails(null)}>Close account details</button>
+    </ExperienceDialog>}
+    {tab === 'system' && !demo && <section className="admin-metrics"><article className="glass admin-panel"><Database /><h2>MongoDB content</h2><p>{places.length} destination records are available to the admin API.</p></article><article className="glass admin-panel"><Activity /><h2>Backend API</h2><p>{health?.status === 'ok' ? `Online · version ${health.version}` : 'Status unavailable'}</p></article><article className="glass admin-panel"><ShieldCheck /><h2>Access control</h2><p>Admin routes require a valid JWT and an administrator role.</p></article></section>}
+  </AdminLayout>;
 }

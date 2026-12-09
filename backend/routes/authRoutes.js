@@ -15,5 +15,6 @@ router.post('/login', authLimiter, asyncHandler(controller.login));
 router.get('/profile', requireAuth, asyncHandler(controller.getProfile));
 router.put('/profile', requireAuth, asyncHandler(controller.updateProfile));
 router.put('/settings', requireAuth, asyncHandler(controller.updateSettings));
+router.put('/password', requireAuth, authLimiter, asyncHandler(controller.changePassword));
 
 module.exports = router;

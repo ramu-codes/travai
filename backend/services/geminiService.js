@@ -67,7 +67,7 @@ function normalizePlan(value, expectedDays) {
   };
 }
 
-async function generateTravelPlan(preferences) {
+async function requestGemini(prompt, generationConfig) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new AppError(503, 'AI planning is not configured on this server.');
 
@@ -77,10 +77,10 @@ async function generateTravelPlan(preferences) {
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: buildPrompt(preferences) }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.45 } }),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig }),
       signal: controller.signal,
     });
 
@@ -89,13 +89,20 @@ async function generateTravelPlan(preferences) {
     if (!response.ok) throw new AppError(502, 'The AI service could not generate a plan right now.');
     const payload = await response.json();
     const rawText = payload?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
-    return normalizePlan(extractJson(rawText), preferences.days);
+    if (!rawText.trim()) throw new AppError(502, 'The AI service returned an empty response.');
+    return rawText;
   } catch (error) {
     if (error.name === 'AbortError') throw new AppError(504, 'The AI service took too long to respond.');
-    throw error;
+    if (error instanceof AppError) throw error;
+    throw new AppError(502, 'The AI service could not be reached or returned invalid data.');
   } finally {
     clearTimeout(timer);
   }
 }
 
-module.exports = { generateTravelPlan, normalizePlan };
+async function generateTravelPlan(preferences) {
+  const raw = await requestGemini(buildPrompt(preferences), { responseMimeType: 'application/json', temperature: 0.45 });
+  return normalizePlan(extractJson(raw), preferences.days);
+}
+
+module.exports = { generateTravelPlan, normalizePlan, requestGemini };

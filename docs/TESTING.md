@@ -7,9 +7,9 @@
 | `frontend: npm run build` | JSX, imports, CSS/Tailwind processing and production bundles |
 | `frontend: npm run lint` | JavaScript quality and React hooks rules |
 | `backend: npm run check` | Syntax of all handwritten backend JavaScript |
-| `backend: npm test` | Gemini response normalization without network access |
+| `backend: npm test` | Admin authorization/content operations, role suspension, and Gemini response normalization without network access |
 
-All four passed during the V2 modernization.
+All four passed on 9 December 2026. See `TEST_REPORT.md` for exact verified and blocked scopes.
 
 ## Manual test matrix
 
@@ -19,7 +19,7 @@ All four passed during the V2 modernization.
 - Redirect: favourite/save as guest → login → prior page.
 - Ownership: user A cannot read/delete user B's trip IDs.
 - AI: missing key, quota 429, timeout, malformed response and valid response.
-- Responsive: 320px, 600px, 960px and desktop; keyboard through menu/forms/drawer.
+- Responsive: 320, 375, 390, 430, 768, 1024, 1280, 1440 and 1920px; keyboard through navigation, Spotlight, forms and modals.
 
 ## Current verification limitation
 

@@ -1,7 +1,7 @@
 /** File: src/services/tripService.js — Public planning and authenticated trip/favourite API. */
 import { apiRequest } from './api';
 export const tripService = {
-  generate: (preferences, signal) => apiRequest('/ai/plans', { method: 'POST', body: JSON.stringify(preferences), signal }),
+  generate: (preferences, signal) => apiRequest('/ai/plans', { method: 'POST', body: JSON.stringify(preferences), signal, timeoutMs: 65000, anonymous: true }),
   list: () => apiRequest('/trips'),
   save: (trip) => apiRequest('/trips', { method: 'POST', body: JSON.stringify(trip) }),
   remove: (id) => apiRequest(`/trips/${id}`, { method: 'DELETE' }),

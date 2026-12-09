@@ -12,11 +12,11 @@ const AppError = require('../utils/AppError');
 const userResponse = require('../utils/userResponse');
 const { validateRegistration, validateLogin, validateProfile } = require('../validators/authValidators');
 
-function createToken(userId) {
+function createToken(userId, sessionVersion = 0) {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     throw new AppError(500, 'JWT_SECRET must contain at least 32 characters.');
   }
-  return jwt.sign({}, process.env.JWT_SECRET, { algorithm: 'HS256', subject: String(userId), expiresIn: '7d', issuer: 'travai-api' });
+  return jwt.sign({ sessionVersion }, process.env.JWT_SECRET, { algorithm: 'HS256', subject: String(userId), expiresIn: '7d', issuer: 'travai-api' });
 }
 
 async function register(req, res) {
@@ -34,7 +34,8 @@ async function login(req, res) {
   const user = await User.findOne({ email: input.email }).select('+password');
   const validPassword = user ? await bcrypt.compare(input.password, user.password) : false;
   if (!validPassword) throw new AppError(401, 'Email or password is incorrect.');
-  res.json({ user: userResponse(user), token: createToken(user._id) });
+  if (user.accountStatus === 'suspended') throw new AppError(403, 'This account has been suspended.');
+  res.json({ user: userResponse(user), token: createToken(user._id, user.sessionVersion) });
 }
 
 async function getProfile(req, res) {
@@ -56,4 +57,19 @@ async function updateSettings(req, res) {
   res.json({ user: userResponse(user) });
 }
 
-module.exports = { register, login, getProfile, updateProfile, updateSettings };
+async function changePassword(req, res) {
+  const { currentPassword, newPassword } = req.body || {};
+  if (typeof currentPassword !== 'string' || !currentPassword || Buffer.byteLength(currentPassword) > 72 ||
+      typeof newPassword !== 'string' || newPassword.length < 8 || Buffer.byteLength(newPassword) > 72 || currentPassword === newPassword) {
+    throw new AppError(400, 'Enter your current password and a different new password with at least 8 characters and at most 72 bytes.');
+  }
+  const user = await User.findById(req.user._id).select('+password');
+  if (!user || !(await bcrypt.compare(currentPassword, user.password))) throw new AppError(400, 'Current password is incorrect.');
+  const password = await bcrypt.hash(newPassword, 12);
+  const result = await User.findOneAndUpdate({ _id: user._id, password: user.password, accountStatus: { $ne: 'suspended' } },
+    { $set: { password }, $inc: { sessionVersion: 1 } }, { new: true });
+  if (!result) throw new AppError(409, 'Account changed. Sign in again and retry.');
+  res.json({ user: userResponse(result), token: createToken(result._id, result.sessionVersion) });
+}
+
+module.exports = { register, login, getProfile, updateProfile, updateSettings, changePassword };

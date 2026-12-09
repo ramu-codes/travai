@@ -11,6 +11,7 @@ flowchart TD
   C --> DB[(Mongoose / MongoDB)]
   C --> GS[Gemini service]
   GS --> G[Google Gemini REST API]
+  RT --> SR[Grouped catalogue search]
 ```
 
 ## Frontend
@@ -38,7 +39,8 @@ sequenceDiagram
   A-->>B: Safe user + JWT
   B->>A: Authorization: Bearer JWT
   A->>A: Verify HS256 token
-  A->>M: Reload user without password
+  A->>M: Reload user role and account status without password
+  A->>A: Reject suspended account; authorize role
   A-->>B: Owner-scoped resource
 ```
 
