@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Menu, Plane, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Menu, Plane, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import NavigationDrawer from '../ui/NavigationDrawer';
@@ -11,7 +11,7 @@ const groups = [
   ['Management', ['users', 'settings', 'system']],
 ];
 
-export default function AdminLayout({ sections, selected, onSection, children, user, demo, onRefresh, onTour, busy, beforeLeave }) {
+export default function AdminLayout({ sections, selected, onSection, children, user, demo, onRefresh, onReset, onTour, busy, beforeLeave }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const navigate = useNavigate();
@@ -57,7 +57,7 @@ export default function AdminLayout({ sections, selected, onSection, children, u
           {!demo && <AccountMenu user={user} onNavigate={() => {}} onLogout={() => { if (beforeLeave()) { logout(); navigate('/'); } }} beforeNavigate={beforeLeave} />}
         </div>
       </header>
-      <main className="cms-workspace">{demo && <p className="notice"><strong>Admin Demo Mode.</strong> Changes affect fictional sample records in this session.</p>}{children}</main>
+      <main className="cms-workspace">{demo && <div className="demo-mode-banner"><div><ShieldCheck /><span><strong>You are exploring TravAI in Demo Mode.</strong><small>Changes are simulated and do not affect production data.</small></span></div><div><Link className="text-button" to="/">Return to TravAI</Link><button className="text-button" type="button" onClick={onReset}><RotateCcw size={16} />Reset Demo</button><Link className="button button--small" to="/">Exit Demo</Link></div></div>}{children}</main>
     </div>
     {drawer && <NavigationDrawer label="TravAI Admin" onClose={() => setDrawer(false)}>{sidebar(true)}</NavigationDrawer>}
   </div>;

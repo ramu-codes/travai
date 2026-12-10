@@ -1,7 +1,7 @@
 import { ArrowRight, BookOpen, Clock3, Compass, LoaderCircle, MapPin, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { searchService } from '../../services/searchService';
 import ContentImage from '../ui/ContentImage';
 
@@ -13,11 +13,14 @@ function readRecent() {
 
 export default function SpotlightSearch() {
   const navigate = useNavigate();
+  const { key } = useLocation();
   const triggerRef = useRef(null);
   const openerRef = useRef(null);
   const dialogRef = useRef(null);
   const inputRef = useRef(null);
-  const [open, setOpen] = useState(false);
+  const [session, setSession] = useState(null);
+  const open = session?.key === key;
+  const guided = open && session.guided;
   const [query, setQuery] = useState('');
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -27,7 +30,7 @@ export default function SpotlightSearch() {
   const items = useMemo(() => groups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.key }))), [groups]);
 
   function close() {
-    setOpen(false);
+    setSession(null);
     setActive(-1);
     window.setTimeout(() => {
       const opener = openerRef.current;
@@ -50,25 +53,42 @@ export default function SpotlightSearch() {
   useEffect(() => {
     function openFromPage(event) {
       openerRef.current = event.detail || document.activeElement;
-      setOpen(true);
+      setSession({ key });
     }
     function shortcut(event) {
       if (document.querySelector('dialog[open]')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openFromPage(event); }
     }
+    function tourSearch(event) {
+      openerRef.current = document.querySelector('[data-tour="global-search"]') || triggerRef.current;
+      setSession({ key, guided: true });
+      if (event.detail?.query) setQuery(event.detail.query);
+    }
+    function dismiss() {
+      setSession(null);
+      setQuery('');
+      setGroups([]);
+      setError('');
+      setLoading(false);
+    }
     window.addEventListener('travai:search', openFromPage);
+    window.addEventListener('travai:close-popovers', dismiss);
+    window.addEventListener('travai:tour-search', tourSearch);
     window.addEventListener('keydown', shortcut);
     return () => {
       window.removeEventListener('travai:search', openFromPage);
+      window.removeEventListener('travai:close-popovers', dismiss);
+      window.removeEventListener('travai:tour-search', tourSearch);
       window.removeEventListener('keydown', shortcut);
     };
-  }, []);
+  }, [key]);
 
   useEffect(() => {
     if (!open) return undefined;
+    inputRef.current?.focus({ preventScroll: true });
+    if (guided) return undefined;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    inputRef.current?.focus();
     function modalKeys(event) {
       if (event.key === 'Escape') close();
       if (event.key !== 'Tab') return;
@@ -80,7 +100,7 @@ export default function SpotlightSearch() {
     }
     window.addEventListener('keydown', modalKeys);
     return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', modalKeys); };
-  }, [open]);
+  }, [open, guided]);
 
   useEffect(() => {
     setActive(-1);
@@ -104,11 +124,11 @@ export default function SpotlightSearch() {
   }
 
   return <>
-    <button ref={triggerRef} className="icon-button" type="button" aria-label="Open search" title="Search TravAI" onClick={(event) => { openerRef.current = event.currentTarget; setOpen(true); }} aria-haspopup="dialog">
+    <button ref={triggerRef} className="icon-button" type="button" aria-label="Open search" title="Search TravAI" onClick={(event) => { openerRef.current = event.currentTarget; setSession({ key }); }} aria-haspopup="dialog">
       <Search size={19} aria-hidden="true" />
     </button>
-    {open && createPortal(<div className="spotlight-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <section ref={dialogRef} className="spotlight" role="dialog" aria-modal="true" aria-labelledby="spotlight-title">
+    {open && createPortal(<div className={guided ? 'spotlight-backdrop spotlight-backdrop--guided' : 'spotlight-backdrop'} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <section ref={dialogRef} className="spotlight" role="dialog" aria-modal={!guided} aria-labelledby="spotlight-title" data-tour="search-dialog">
         <h2 id="spotlight-title" className="sr-only">Search TravAI</h2>
         <form className="spotlight-input" onSubmit={(event) => { event.preventDefault(); if (active >= 0) go(items[active].href, items[active].title); else if (query.trim()) go(`/explore?search=${encodeURIComponent(query.trim())}`); }}>
           <Search aria-hidden="true" />

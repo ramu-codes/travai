@@ -35,7 +35,7 @@ export default function Admin() {
   </>;
 }
 
-export function AdminWorkspace({ user, service: adminService, demo = false, onSettingsSaved, onTour, tourSection }) {
+export function AdminWorkspace({ user, service: adminService, demo = false, onSettingsSaved, onTour, onReset, tourSection }) {
   const [tab, setTab] = useState('overview');
   const [stats, setStats] = useState(null);
   const [places, setPlaces] = useState([]);
@@ -125,7 +125,7 @@ export function AdminWorkspace({ user, service: adminService, demo = false, onSe
   }
 
   return <AdminLayout sections={sections} selected={tab} onSection={selectSection} user={user} demo={demo}
-    busy={busy} onRefresh={load} onTour={stats && !error ? onTour : undefined} beforeLeave={beforeLeave}>
+    busy={busy} onRefresh={load} onReset={onReset} onTour={stats && !error ? onTour : undefined} beforeLeave={beforeLeave}>
     {tab === 'blogs' && <AdminBlogs places={places} onChange={load} service={adminService} />}
     {tab === 'states' && <AdminStates service={adminService} onChange={load} />}
     {error && <div className="form-error" role="alert">{error}</div>}{message && <div className="notice" role="status">{message}</div>}

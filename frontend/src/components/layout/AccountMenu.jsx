@@ -17,8 +17,13 @@ export default function AccountMenu({ user, onNavigate, onLogout, startTour, bef
   useEffect(() => {
     if (!open) return;
     function outside(event) { if (!container.current?.contains(event.target)) setOpen(false); }
+    const dismiss = () => setOpen(false);
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('travai:close-popovers', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('travai:close-popovers', dismiss);
+    };
   }, [open]);
   function keyboard(event) {
     if (event.key === 'Escape' && open) { event.stopPropagation(); close(true); return; }

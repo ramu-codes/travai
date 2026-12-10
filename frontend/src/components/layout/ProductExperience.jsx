@@ -1,131 +1,281 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ArrowRight, ChevronLeft, ChevronRight, Compass, X } from 'lucide-react';
+import { Bell, BellRing, BookOpen, ChevronLeft, ChevronRight, Compass, LayoutDashboard, MapPinned, Search, Sparkles, X } from 'lucide-react';
 
-const steps = [
-  ['/', '[data-tour="global-search"]', 'Find your next destination', 'Open search to see live suggestions from destinations and the Travel Journal. Select a suggestion to go straight to it.'],
-  ['/explore', '[data-tour="destination-filters"]', 'Explore destinations', 'Narrow the catalogue by state, experience or budget, then open a destination for details.'],
-  ['/planner', '[data-tour="planner-progress"]', 'Build an itinerary', 'Enter your starting city, duration, budget and interests to generate a personalised plan. Sign in to save it to My Trips.'],
-  ['/blogs', '[data-tour="journal-filters"]', 'Read the Travel Journal', 'Search stories and guides, filter by category and open an article to read it in full.'],
-  ['/blogs', '[data-tour="floating-ai"]', 'Plan from where you are', 'Open the assistant for quick travel advice or a structured itinerary. Your conversation stays open as you browse.'],
-  ['/blogs', '[data-tour="navigation"]', 'Make TravAI yours', 'Use the navigation to switch themes. When signed in, the account menu opens your profile, settings and saved trips.'],
+const publicSteps = [
+  { path: '/', target: '[data-tour="search-dialog"]', icon: Search, title: 'Search across TravAI', description: 'Try “Manali” to see live destination and Travel Journal suggestions, then open any result.', action: 'Open search', prepare: () => window.dispatchEvent(new CustomEvent('travai:tour-search', { detail: { query: 'Manali' } })) },
+  { path: '/explore', target: '[data-tour="destination-filters"]', icon: Compass, title: 'Shape your discovery', description: 'Choose a state, experience, budget and sort order. The results update from the published catalogue.' },
+  { path: () => sessionStorage.getItem('travai-tour-destination') || '/destinations/manali', target: '[data-tour="destination-summary"]', icon: MapPinned, title: 'Know before you go', description: 'Meet the destination, then scroll for photos, attractions, travel information and trip estimates.' },
+  { path: '/blogs', target: '[data-tour="journal-filters"]', icon: BookOpen, title: 'Explore the Travel Journal', description: 'Search genuine published stories, browse categories and open a guide for deeper recommendations.' },
+  { path: '/planner', routeState: { initial: { startingLocation: 'Delhi', destination: 'Manali', days: '5', travellers: '2', budget: '15000' } }, target: '.planner-form .form-actions', icon: Sparkles, title: 'Build a thoughtful itinerary', description: 'Try Delhi to Manali for 5 days on ₹15,000. Continue to review your preferences. The tour never generates a plan automatically.' },
+  { path: '/about', target: '[data-tour="admin-demo-link"]', icon: LayoutDashboard, title: 'See how TravAI is managed', description: 'Explore a realistic admin workspace with fictional data. Every change stays in memory and resets without touching production.', action: 'Open Admin Demo', actionHref: '/admin/demo' },
 ];
-const key = 'travai-onboarding-v1';
-const defaults = { welcomed: false, dismissed: false, complete: false, index: 0 };
 
-function read() {
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(key)) }; }
-  catch { return defaults; }
+const storageKey = 'travai-onboarding-v2';
+const notificationKey = 'travai-notification-read-v1';
+const defaults = { welcomed: false, complete: false, skipped: false, index: 0 };
+
+function readLocal(key, fallback) {
+  try { return { ...fallback, ...JSON.parse(localStorage.getItem(key)) }; }
+  catch { return fallback; }
 }
 
-export function ExperienceDialog({ children, label, onClose, className = '', highlight }) {
+function normalizeStep(step) {
+  if (!Array.isArray(step)) return step;
+  const [path, target, title, description] = step;
+  return { path, target, title, description, icon: Compass };
+}
+
+export function ExperienceDialog({ children, label, onClose, className = '' }) {
   const dialog = useRef(null);
   useEffect(() => {
     const node = dialog.current;
     const previous = document.activeElement;
     node.showModal();
     return () => {
-      node.close();
+      if (node.open) node.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
-  return createPortal(<dialog ref={dialog} className={`experience-dialog ${className}`}
-    aria-label={label} onCancel={(event) => { event.preventDefault(); onClose(); }}
-    onClick={(event) => { if (event.currentTarget === event.target) onClose(); }}>
-    {highlight && <div className="tour-highlight" style={highlight} />}
+  return createPortal(<dialog ref={dialog} className={`experience-dialog ${className}`} aria-label={label}
+    onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.currentTarget === event.target) onClose(); }}>
     <div className="experience-dialog-body">{children}</div>
   </dialog>, document.body);
 }
 
-export function GuidedTour({ steps, index, setIndex, onClose, onFinish }) {
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const [path, selector, title, description] = steps[index];
-  const [highlight, setHighlight] = useState(null);
-  const heading = useRef(null);
-  useEffect(() => {
-    if (pathname !== path) { navigate(path); return; }
+function rememberDestination() {
+  const href = location.pathname.startsWith('/destinations/') ? location.pathname : document.querySelector('.destination-card a[href^="/destinations/"]')?.getAttribute('href');
+  if (href) sessionStorage.setItem('travai-tour-destination', href);
+}
+
+const margin = 20;
+const gap = 18;
+
+function placeTour(target, cardHeight, width, height, headerBottom, dock) {
+  const cardWidth = Math.min(380, width - margin * 2);
+  const topLimit = Math.max(margin, headerBottom + 8);
+  const bottomLimit = height - margin;
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+  const fallback = {
+    left: (width - cardWidth) / 2,
+    bottom: margin,
+    width: cardWidth,
+  };
+  if (!target || dock || width < 600) return fallback;
+
+  const { left, right, top, bottom } = target;
+  const centeredX = clamp((left + right - cardWidth) / 2, margin, width - margin - cardWidth);
+  const centeredY = clamp((top + bottom - cardHeight) / 2, topLimit, bottomLimit - cardHeight);
+  const positions = [
+    { space: bottomLimit - bottom, need: cardHeight, left: centeredX, top: bottom + gap },
+    { space: top - topLimit, need: cardHeight, left: centeredX, top: top - gap - cardHeight },
+    { space: width - margin - right, need: cardWidth, left: right + gap, top: centeredY },
+    { space: left - margin, need: cardWidth, left: left - gap - cardWidth, top: centeredY },
+  ];
+  const fit = positions.find(({ space, need }) => space >= need + gap);
+  return fit && bottomLimit - topLimit >= cardHeight
+    ? { left: fit.left, top: fit.top, bottom: 'auto', width: cardWidth }
+    : fallback;
+}
+
+function useTourLayout(selector, card, active, dock, routeKey) {
+  const [layout, setLayout] = useState(null);
+  useLayoutEffect(() => {
+    const node = card.current;
     let target;
-    function position() {
-      const next = document.querySelector(selector);
-      if (!next || !next.getClientRects().length) return;
-      if (next !== target) {
-        target = next;
-        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    let frame;
+    let lastViewport;
+    const headers = [...document.querySelectorAll('.site-header, .experience-announcement, .cms-header')];
+    const observed = new ResizeObserver(schedule);
+    observed.observe(node);
+    headers.forEach((header) => observed.observe(header));
+
+    function measure() {
+      const width = document.documentElement.clientWidth;
+      const height = window.innerHeight;
+      const viewport = `${width}x${height}`;
+      const resized = lastViewport !== undefined && lastViewport !== viewport;
+      lastViewport = viewport;
+      const headerBottom = Math.max(0, ...headers.map((header) => header.getBoundingClientRect().bottom));
+      const next = active && [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length);
+      const cardHeight = node.offsetHeight;
+      if (dock) {
+        const reserve = cardHeight + margin * 2;
+        document.body.style.setProperty('--tour-search-reserve', `${reserve}px`);
+        document.body.style.setProperty('--tour-search-top', `${height - reserve - headerBottom >= 180 ? headerBottom + 12 : margin}px`);
       }
-      const rect = target.getBoundingClientRect();
-      setHighlight({ selector, top: Math.max(0, rect.top - 5), left: Math.max(0, rect.left - 5),
-        width: Math.min(innerWidth - Math.max(0, rect.left - 5), rect.width + 10),
-        height: Math.min(innerHeight - Math.max(0, rect.top - 5), rect.height + 10) });
+      const changedTarget = next !== target;
+      if (changedTarget) {
+        if (target) observed.unobserve(target);
+        target = next;
+        if (target) observed.observe(target);
+      }
+      const pinned = target && target.closest('.cms-header, .site-header, .experience-announcement');
+      if (target && !pinned && !dock && (changedTarget || resized)) {
+        const box = target.getBoundingClientRect();
+        const room = Math.max(40, height - headerBottom - cardHeight - margin * 2);
+        const inset = Math.max(gap, (room - box.height) / 2);
+        const destination = window.scrollY + box.top - headerBottom - inset;
+        const instant = resized || matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: Math.max(0, destination), behavior: instant ? 'instant' : 'smooth' });
+      }
+
+      const box = target?.getBoundingClientRect?.();
+      let rect;
+      if (box) {
+        const left = Math.max(8, box.left - 6);
+        const top = Math.max(pinned || dock ? 8 : headerBottom, box.top - 6);
+        const right = Math.min(width - 8, box.right + 6);
+        const bottom = Math.min(height - 8, box.bottom + 6);
+        if (right > left && bottom > top) rect = { left, top, right, bottom };
+      }
+      const position = placeTour(rect, cardHeight, width, height, headerBottom, dock);
+      if (rect && position.top === undefined) {
+        rect.bottom = Math.min(rect.bottom, height - margin - cardHeight - gap);
+        if (rect.bottom <= rect.top) rect = undefined;
+      }
+      setLayout({ routeKey, selector, position, rect });
     }
-    const observer = new MutationObserver(position);
-    observer.observe(document.querySelector('#root'), { childList: true, subtree: true });
-    const frame = requestAnimationFrame(position);
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => {
-      observer.disconnect();
+
+    function schedule() {
       cancelAnimationFrame(frame);
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
+      frame = requestAnimationFrame(measure);
+    }
+
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('scroll', schedule, true);
+    window.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      observed.disconnect();
+      mutations.disconnect();
+      window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      if (dock) {
+        document.body.style.removeProperty('--tour-search-reserve');
+        document.body.style.removeProperty('--tour-search-top');
+      }
     };
-  }, [navigate, pathname, path, selector]);
+  }, [selector, card, active, dock, routeKey]);
+
+  return layout?.routeKey === routeKey && layout.selector === selector ? layout : null;
+}
+
+export function GuidedTour({ steps, index, setIndex, onClose, onFinish }) {
+  const normalized = useMemo(() => steps.map(normalizeStep), [steps]);
+  const step = normalized[index];
+  const { pathname, key } = useLocation();
+  const navigate = useNavigate();
+  const card = useRef(null);
+  const heading = useRef(null);
+  const Icon = step.icon || Compass;
+  const path = typeof step.path === 'function' ? step.path() : step.path;
+  const dock = Boolean(step.prepare) && pathname === path;
+  const selector = pathname.startsWith('/destinations/') && index === 0 && step.prepare
+    ? '[data-tour="destination-summary"]'
+    : step.target;
+  const layout = useTourLayout(selector, card, true, dock, key);
+
+  const enterStep = useEffectEvent(() => {
+    window.dispatchEvent(new Event('travai:close-popovers'));
+    if (steps === publicSteps || pathname !== path) {
+      navigate(path, { replace: pathname === path, state: step.routeState });
+    }
+  });
+  useEffect(() => { enterStep(); }, [index]);
+  const prepare = step.prepare;
+  useEffect(() => {
+    if (!dock) return;
+    const frame = requestAnimationFrame(() => prepare());
+    return () => {
+      cancelAnimationFrame(frame);
+      window.dispatchEvent(new Event('travai:close-popovers'));
+    };
+  }, [dock, key, prepare]);
+
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [index]);
-  const rect = highlight?.selector === selector && pathname === path ? highlight : null;
-  const below = rect && rect.top < innerHeight / 2;
-  return <ExperienceDialog label="Guided tour" onClose={onClose} className={`tour-dialog ${below ? 'tour-below' : 'tour-above'}`}
-    highlight={rect && { top: rect.top, left: rect.left, width: rect.width, height: rect.height }}>
-    <div className="experience-heading"><Compass size={21} /><span>Step {index + 1} of {steps.length}</span><button className="icon-button" onClick={onClose} aria-label="Close tour"><X size={18} /></button></div>
-    <h2 ref={heading} tabIndex={-1}>{title}</h2>
-    <p>{description}</p>
-    <progress value={index + 1} max={steps.length} aria-label="Tour progress" />
-    <div className="experience-actions">
-      <button className="text-button" onClick={onClose}>Skip for now</button>
-      <button className="icon-button" disabled={!index} aria-label="Previous step" onClick={() => setIndex(index - 1)}><ChevronLeft /></button>
-      <button className="button" onClick={() => index + 1 === steps.length ? onFinish() : setIndex(index + 1)}>{index + 1 === steps.length ? 'Finish' : 'Next'}<ChevronRight size={16} /></button>
-    </div>
-  </ExperienceDialog>;
+  function changeStep(next) {
+    if (steps === publicSteps && next === 2) rememberDestination();
+    if (next === normalized.length) onFinish();
+    else setIndex(next);
+  }
+  useEffect(() => {
+    function closeOnEscape(event) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) onClose();
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [onClose]);
+
+  const rect = layout?.rect;
+  return createPortal(<div className="tour-layer" role="dialog" aria-modal="false" aria-label="TravAI product tour">
+    {rect && <div className="tour-spotlight" aria-hidden="true" style={{ top: rect.top, left: rect.left, width: rect.right - rect.left, height: rect.bottom - rect.top }} />}
+    <section ref={card} className="tour-card" style={layout?.position} onKeyDown={(event) => {
+      if (event.key === 'ArrowLeft' && index > 0) {
+        event.preventDefault();
+        changeStep(index - 1);
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        changeStep(index + 1);
+      }
+    }}>
+      <header className="tour-card__header"><span className="tour-icon"><Icon size={18} /></span><span>Step {index + 1} of {normalized.length}</span><button className="icon-button" onClick={onClose} aria-label="Close tour"><X size={17} /></button></header>
+      <div className="tour-segments" aria-label={`Tour progress: ${index + 1} of ${normalized.length}`}>{normalized.map((_, item) => <span className={item <= index ? 'is-active' : ''} key={item} />)}</div>
+      <h2 ref={heading} tabIndex={-1}>{step.title}</h2><p>{step.description}</p>
+      {step.action && (step.actionHref ? <Link className="button tour-action" to={step.actionHref}>{step.action}</Link> : <button className="button tour-action" onClick={() => pathname === path ? prepare?.() : navigate(path)}>{step.action}</button>)}
+      <footer className="tour-card__actions"><button className="text-button" onClick={onClose}>Skip tour</button><button className="icon-button" disabled={!index} aria-label="Previous step" onClick={() => changeStep(index - 1)}><ChevronLeft /></button><button className="button" onClick={() => changeStep(index + 1)}>{index + 1 === normalized.length ? 'Explore TravAI' : 'Next'}<ChevronRight size={16} /></button></footer>
+    </section>
+  </div>, document.body);
+}
+
+function NotificationCenter({ startTour }) {
+  const [open, setOpen] = useState(false); const [read, setRead] = useState(() => readLocal(notificationKey, {})); const panel = useRef(null);
+  const items = [
+    { id: 'welcome', title: 'Welcome to TravAI', copy: 'Discover destinations and plan a thoughtful journey.', href: '/' },
+    { id: 'tour', title: 'Explore the interactive product tour', copy: 'See search, discovery, journals and planning in six short steps.', action: startTour },
+    { id: 'admin', title: 'Try the Admin Dashboard Demo', copy: 'Use fictional records in a safe, isolated workspace.', href: '/admin/demo' },
+    { id: 'planner', title: 'Discover the AI Travel Planner', copy: 'Build a trip from your route, budget and interests.', href: '/planner' },
+  ];
+  const unread = items.filter((item) => !read[item.id]).length;
+  useEffect(() => { localStorage.setItem(notificationKey, JSON.stringify(read)); }, [read]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (!panel.current?.contains(event.target)) setOpen(false); };
+    const dismiss = () => setOpen(false);
+    const escape = (event) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', escape);
+    window.addEventListener('travai:close-popovers', dismiss);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); window.removeEventListener('travai:close-popovers', dismiss); };
+  }, [open]);
+  const select = (item) => { setRead((value) => ({ ...value, [item.id]: true })); setOpen(false); item.action?.(); };
+  return <div className="notification-center" ref={panel}><button className="announcement-icon" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>{unread ? <BellRing size={18} /> : <Bell size={18} />}{unread > 0 && <span className="notification-count">{unread}</span>}</button>
+    {open && <section className="notification-panel" aria-label="Notifications"><header><div><strong>Updates</strong><small>{unread ? `${unread} unread` : 'You’re all caught up'}</small></div><button className="text-button" disabled={!unread} onClick={() => setRead(Object.fromEntries(items.map((item) => [item.id, true])))}>Mark all as read</button></header><div className="notification-list">{items.map((item) => { const content = <><span className={`notification-dot ${read[item.id] ? 'is-read' : ''}`} /><span><strong>{item.title}</strong><small>{item.copy}</small></span></>; return item.href ? <Link key={item.id} to={item.href} onClick={() => select(item)}>{content}</Link> : <button key={item.id} onClick={() => select(item)}>{content}</button>; })}</div></section>}
+  </div>;
+}
+
+function AnnouncementBar({ startTour, demo, message }) {
+  return <aside className="experience-announcement" aria-label="TravAI updates"><div className="announcement-message"><span className="announcement-badge">TravAI Updates</span><span>{message || 'Discover TravAI — experience our interactive product tour and explore the admin dashboard.'}</span></div><div className="announcement-actions">{startTour && <button onClick={startTour}><Compass size={16} />Take a Tour</button>}{demo && <Link to="/admin/demo" data-tour="admin-demo-link"><LayoutDashboard size={16} />Admin Demo</Link>}<NotificationCenter startTour={startTour} /></div></aside>;
 }
 
 export default function ProductExperience({ children, renderFooter, settings = {} }) {
-  const [saved, setSaved] = useState(read);
-  const [mode, setMode] = useState(null);
-  const { pathname } = useLocation();
+  const [saved, setSaved] = useState(() => readLocal(storageKey, defaults)); const [mode, setMode] = useState(null);
+  const { pathname } = useLocation(); const navigate = useNavigate(); const publicPage = !pathname.startsWith('/admin');
   const welcome = pathname === '/' && !saved.welcomed && !mode && settings.welcome !== false;
-  const publicPage = !pathname.startsWith('/admin');
-  useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* storage is optional */ }
-  }, [saved]);
-  function dismiss() { setSaved((value) => ({ ...value, welcomed: true })); }
-  function start() {
-    setSaved((value) => ({ ...value, welcomed: true, index: value.complete ? 0 : value.index }));
-    setMode('tour');
-  }
-  const offerTour = settings.tour !== false;
-  const offerDemo = settings.demo !== false;
-  const index = Number.isInteger(saved.index) && steps[saved.index] ? saved.index : 0;
-  return <>
-    {publicPage && !welcome && !saved.complete && !saved.dismissed && settings.announcement !== false && (offerTour || offerDemo) &&
-      <aside className="experience-announcement" aria-label="TravAI announcement">
-        {offerTour && <button onClick={start}><span className="announcement-intro">{settings.message || 'New to TravAI?'} </span>{index ? 'Resume tour' : 'Take a quick tour'} <ArrowRight size={14} /></button>}
-        {offerDemo && <Link to="/admin/demo">Admin Demo <ArrowRight size={14} /></Link>}
-        <button className="announcement-dismiss" aria-label="Dismiss announcement" onClick={() => setSaved((value) => ({ ...value, dismissed: true }))}><X size={16} /></button>
-      </aside>}
-    {children(offerTour ? start : undefined, Boolean(welcome || mode), offerDemo)}
-    {renderFooter(offerTour && publicPage ? start : undefined, offerDemo && publicPage)}
-    {welcome && <ExperienceDialog label="Welcome to TravAI" onClose={dismiss}>
-      <div className="experience-heading"><Compass /><span>TravAI</span><button className="icon-button" onClick={dismiss} aria-label="Close welcome"><X size={18} /></button></div>
-      <h2>Welcome to TravAI</h2>
-      <p>Discover destinations, plan a trip with AI and find travel stories worth following.</p>
-      <div className="experience-actions">
-        {offerTour && <button className="button" onClick={start}>Take a quick tour <small>~1 minute</small></button>}
-        <button className="button button--secondary" onClick={dismiss}>Explore on my own</button>
-        {offerDemo && <Link className="text-button" to="/admin/demo" onClick={dismiss}>Explore Admin Demo</Link>}
-      </div>
-    </ExperienceDialog>}
-    {mode === 'tour' && <GuidedTour steps={steps} index={index}
-      setIndex={(next) => setSaved((value) => ({ ...value, index: next }))}
-      onClose={() => setMode(null)} onFinish={() => { setSaved((value) => ({ ...value, complete: true, index: 0 })); setMode(null); }} />}
+  useEffect(() => { localStorage.setItem(storageKey, JSON.stringify(saved)); }, [saved]);
+  const offerTour = settings.tour !== false; const offerDemo = settings.demo !== false;
+  const index = Number.isInteger(saved.index) && publicSteps[saved.index] ? saved.index : 0;
+  const dismiss = () => setSaved((value) => ({ ...value, welcomed: true }));
+  const start = () => { setSaved((value) => ({ ...value, welcomed: true, index: 0 })); setMode('tour'); };
+  const closeTour = () => { setSaved((value) => ({ ...value, skipped: true })); setMode(null); };
+  return <>{publicPage && <AnnouncementBar startTour={offerTour ? start : undefined} demo={offerDemo} message={settings.message} />}
+    {children(offerTour ? start : undefined, Boolean(welcome || mode), offerDemo)}{renderFooter(offerTour && publicPage ? start : undefined, offerDemo && publicPage)}
+    {welcome && <ExperienceDialog label="Welcome to TravAI" onClose={dismiss}><div className="experience-heading"><Compass /><span>TravAI</span><button className="icon-button" onClick={dismiss} aria-label="Close welcome"><X size={18} /></button></div><h2>Welcome to TravAI</h2><p>Discover destinations, plan a trip with AI and find travel stories worth following.</p><div className="experience-actions">{offerTour && <button className="button" onClick={start}>Take the tour <small>~2 minutes</small></button>}<button className="button button--secondary" onClick={dismiss}>Explore on my own</button>{offerDemo && <Link className="text-button" to="/admin/demo" onClick={dismiss}>Open Admin Demo</Link>}</div></ExperienceDialog>}
+    {mode === 'tour' && <GuidedTour steps={publicSteps} index={index} setIndex={(next) => setSaved((value) => ({ ...value, index: next }))} onClose={closeTour} onFinish={() => { setSaved((value) => ({ ...value, complete: true, skipped: false, index: 0 })); setMode(null); navigate('/'); }} />}
   </>;
 }

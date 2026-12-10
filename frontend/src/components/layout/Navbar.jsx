@@ -40,6 +40,7 @@ export default function Navbar({ startTour, demo }) {
       <Link className="brand" to="/"><Plane aria-hidden="true" /><span>Trav<strong>AI</strong></span></Link>
       <div className="nav-links desktop-links">
         {publicLinks.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{to === '/explore' ? 'Explore' : label}</NavLink>)}
+        {demo && <NavLink className="admin-demo-link" to="/admin/demo" data-tour="admin-demo-link"><ShieldCheck size={16} /> Admin Demo</NavLink>}
         {isAdmin && <NavLink to="/admin" end><ShieldCheck size={16} /> Admin</NavLink>}
       </div>
       <div className="nav-actions">
@@ -64,7 +65,7 @@ export default function Navbar({ startTour, demo }) {
         </> : <><Link to="/login" onClick={close}><UserRound />Log in</Link><Link to="/register" onClick={close}><Settings />Create account</Link></>}
         <button onClick={cycleTheme}><Sun />Appearance <small>{preference}</small></button>
         {startTour && <button onClick={() => { close(); startTour(); }}><Compass />Product Tour</button>}
-        {demo && <NavLink to="/admin/demo" onClick={close}><ShieldCheck />Admin Demo</NavLink>}
+        {demo && <NavLink to="/admin/demo" data-tour="admin-demo-link" onClick={close}><ShieldCheck />Admin Demo</NavLink>}
         {user && <button className="danger-button" onClick={signOut}><LogOut />Log out</button>}
       </div>
     </NavigationDrawer>}

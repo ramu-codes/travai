@@ -15,6 +15,7 @@ let adminCalls = 0;
 let accountRole = 'user';
 let profileFields = { name: 'Fixture Traveller' };
 const fixtureAccount = () => ({ id: 'fixture', role: accountRole, accountStatus: 'active', email: 'fixture@example.test', ...profileFields });
+const destination = { _id: 'manali-fixture', slug: 'manali', name: 'Manali', state: 'Himachal Pradesh', description: 'Fixture destination for the product tour.' };
 const server = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (pathname.startsWith('/api/')) {
@@ -28,7 +29,9 @@ const server = createServer(async (req, res) => {
       '/api/experience': {},
       '/api/auth/profile': { user: fixtureAccount() },
       '/api/auth/login': { user: fixtureAccount(), token: 'fixture-token' },
-      '/api/places': { items: [], pagination: { total: 0, pages: 0 } },
+      '/api/places': { items: [destination], pagination: { total: 1, pages: 1 } },
+      '/api/places/manali': { item: destination },
+      '/api/search': { groups: [{ key: 'destinations', label: 'Destinations', items: [{ id: destination._id, title: destination.name, href: '/destinations/manali' }] }] },
       '/api/places/filters': { categories: [] },
       '/api/states': [],
       '/api/blogs': { items: [], categories: [], pagination: { total: 0, pages: 0 } },
@@ -72,9 +75,11 @@ try {
   const port = await until(async () => {
     try { return (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0].trim(); } catch { return null; }
   }, 'Chrome debugging port');
+  console.log('Smoke: browser debugging endpoint ready');
   const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   ws = new WebSocket(tabs.find((tab) => tab.type === 'page').webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  console.log('Smoke: browser connection ready');
   let id = 0;
   const callbacks = new Map();
   const errors = [];
@@ -86,7 +91,12 @@ try {
   };
   const cdp = (method, params = {}) => new Promise((resolve, reject) => {
     const number = ++id;
+    const timer = setTimeout(() => {
+      callbacks.delete(number);
+      reject(new Error(`Timed out waiting for Chrome command: ${method}`));
+    }, 10000);
     callbacks.set(number, (event) => {
+      clearTimeout(timer);
       callbacks.delete(number);
       if (event.error) reject(Error(event.error.message)); else resolve(event.result);
     });
@@ -96,12 +106,23 @@ try {
     const result = await cdp('Runtime.evaluate', { expression, returnByValue: true });
     return result.result.value;
   };
-  const check = (expression) => until(() => js(expression), expression);
+  const check = async (expression) => {
+    try { return await until(() => js(expression), expression); }
+    catch (error) {
+      throw new Error(`${error.message}\n${await js('location.pathname + " " + document.body.innerText.slice(-1400)')}\n${errors.join('\n')}`);
+    }
+  };
   const hasText = async (value) => {
     try { await check(`document.body.innerText.toLowerCase().includes(${JSON.stringify(value.toLowerCase())})`); }
     catch (error) { throw new Error(`${error.message}\n${await js('location.pathname + " " + document.body.innerText.slice(0, 700)')}\n${errors.join('\n')}`); }
   };
-  const click = (selector) => check(`(() => { const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.getClientRects().length); if (!element || element.disabled) return false; element.click(); return true; })()`);
+  const click = (selector) => check(`(() => {
+    const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.getClientRects().length);
+    if (!element || element.disabled) return false;
+    element.focus({ preventScroll: true });
+    element.click();
+    return true;
+  })()`);
   const button = (value) => check(`(() => { const element = [...document.querySelectorAll('button')].find(b => b.getClientRects().length && b.textContent.trim().startsWith(${JSON.stringify(value)})); if (!element || element.disabled) return false; element.click(); return true; })()`);
   const fill = (selector, value) => check(`(() => {
     const element = document.querySelector(${JSON.stringify(selector)});
@@ -140,16 +161,71 @@ try {
   await check('!!document.querySelector("dialog[open]")');
   await click('[aria-label="Close welcome"]');
   await check('!!document.querySelector(".experience-announcement")');
-  await button('New to TravAI?');
-  await hasText('Find your next destination');
-  await check('!!document.querySelector(".tour-highlight")');
+  console.log('Smoke: onboarding and tour passed');
+  await button('Take a Tour');
+  await hasText('Search across TravAI');
+  await check('!!document.querySelector(".tour-spotlight") && !!document.querySelector(".spotlight-results [role=option]")');
+  const tourFrame = async (number) => {
+    await hasText(`Step ${number} of 6`);
+    const targets = ['search-dialog', 'destination-filters', 'destination-summary', 'journal-filters', null, 'admin-demo-link'];
+    const selector = number === 5 ? '.planner-form .form-actions' : `[data-tour="${targets[number - 1]}"]`;
+    for (const [width, theme] of [[320, 'light'], [768, 'light'], [1440, 'dark']]) {
+      await size(width);
+      await js(`document.documentElement.dataset.theme = "${theme}"; true`);
+      await check(`(() => {
+        const cards = document.querySelectorAll(".tour-card");
+        const frame = document.querySelector(".tour-spotlight");
+        if (cards.length !== 1 || !frame) return false;
+        const card = cards[0].getBoundingClientRect();
+        const target = frame.getBoundingClientRect();
+        const feature = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+        if (!feature || Math.abs(target.left - Math.max(8, feature.left - 6)) > 2) return false;
+        const overlaps = card.left < target.right && card.right > target.left && card.top < target.bottom && card.bottom > target.top;
+        const surface = "${theme}" === "dark" ? "rgb(36, 38, 40)" : "rgb(250, 249, 246)";
+        return getComputedStyle(cards[0]).backgroundColor === surface &&
+          getComputedStyle(document.querySelector(".experience-announcement")).backgroundColor === surface &&
+          card.left >= 16 && card.right <= innerWidth - 16 && card.top >= 16 && card.bottom <= innerHeight - 16 &&
+          !overlaps && document.elementFromPoint(card.left + 22, card.top + 22)?.closest(".tour-card") === cards[0];
+      })()`);
+    }
+    await screenshot(`tour-step-${number}`);
+  };
+  await tourFrame(1);
+  await click('.spotlight-results [role=option]');
+  await check('location.pathname === "/destinations/manali" && !document.querySelector(".spotlight-backdrop")');
   await button('Next');
-  await check('location.pathname === "/explore" && !!document.querySelector(".tour-highlight")');
+  await check('location.pathname === "/explore" && !!document.querySelector(".tour-spotlight")');
+  await tourFrame(2);
+  for (const [number, path] of [[3, '/destinations/manali'], [4, '/blogs'], [5, '/planner'], [6, '/about']]) {
+    await button('Next');
+    await check(`location.pathname === "${path}" && !document.querySelector(".spotlight-backdrop")`);
+    await tourFrame(number);
+  }
+  await button('Explore TravAI');
+  await check('location.pathname === "/" && !document.querySelector(".tour-card") && !!document.querySelector(".experience-announcement")');
+  await button('Take a Tour');
+  await hasText('Search across TravAI');
+  for (let number = 2; number <= 6; number++) {
+    await button('Next');
+    await hasText(`Step ${number} of 6`);
+  }
+  await click('.tour-action[href="/admin/demo"]');
+  await check('location.pathname === "/admin/demo" && !document.querySelector(".tour-card")');
+  await open('/');
+  await button('Take a Tour');
+  await hasText('Search across TravAI');
+  await button('Next');
+  await check('location.pathname === "/explore"');
   await click('[aria-label="Previous step"]');
   await check('location.pathname === "/"');
-  await button('Skip for now');
-  await click('[aria-label="Dismiss announcement"]');
-  await check('!document.querySelector(".experience-announcement")');
+  await button('Skip tour');
+  await check('!document.querySelector(".tour-card, .spotlight-backdrop")');
+  await check('!!document.querySelector(".experience-announcement")');
+  await button('Take a Tour');
+  await check('!!document.querySelector(".spotlight-backdrop--guided")');
+  await escape();
+  await check('!document.querySelector(".tour-card, .spotlight-backdrop")');
+  console.log('Smoke: all six tour steps, themes, and route transitions passed');
   await hasText('Product Tour');
   await size(320);
   await click('[aria-label="Open navigation"]');
@@ -162,6 +238,7 @@ try {
   await escape();
   await check('!document.querySelector(".spotlight-backdrop")');
   await noOverflow('public homepage');
+  console.log('Smoke: public navigation and responsive layout passed');
   await size(390);
   await click('[data-tour="floating-ai"]');
   await button('Where should I travel');
@@ -179,8 +256,9 @@ try {
   await button('Open Full Plan');
   await check('location.pathname === "/planner/results"');
   await hasText('Explore the bay');
+  console.log('Smoke: assistant and planner handoff passed');
   await open('/admin/demo');
-  await hasText('Admin Demo Mode');
+  await hasText('Demo Mode');
   await section('Destinations');
   await hasText('Juniper Bay');
   await click('[aria-label="Edit Juniper Bay"]');
@@ -220,6 +298,7 @@ try {
   await click('[aria-label="Delete Sample Valley"]');
   await hasText('Sample Valley deleted.');
   await screenshot('admin-destination-list');
+  console.log('Smoke: admin demo destination simulation passed');
   await section('Articles');
   await fill('input[name="title"]', 'Temporary sample guide');
   await button('Save article');
@@ -236,6 +315,7 @@ try {
   await section('Destinations');
   await noOverflow('admin table');
   assert.equal(adminCalls, 0, 'the demo did not call the protected API');
+  console.log('Smoke: admin demo isolation passed');
   await open('/admin/demo');
   await section('Articles');
   await hasText('A weekend in Juniper Bay');
